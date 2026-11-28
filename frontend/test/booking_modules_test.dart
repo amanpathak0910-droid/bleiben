@@ -523,9 +523,15 @@ void main() {
     expect(find.textContaining('Ravi Kumar'), findsOneWidget);
     expect(find.text('₹5,000'), findsOneWidget);
 
+    // A free day opens the day sidebar; Change dates extends it to a range.
     await tester.tap(find.byKey(Key('cell-11-${_d(8)}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('cell-11-${_d(9)}')));
+    expect(find.textContaining('1 day'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('change-dates')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('cal-day-${_d(8)}')));
+    await tester.tap(find.byKey(Key('cal-day-${_d(9)}')));
+    await tester.tap(find.byKey(const Key('picker-apply')));
     await tester.pumpAndSettle();
     expect(find.textContaining('2 days'), findsOneWidget);
     await tester.tap(find.byKey(const Key('block-dates')));

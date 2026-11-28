@@ -627,12 +627,11 @@ class _ThreadState extends State<_Thread> {
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.border))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
+          // Wraps on narrow threads instead of overflowing.
+          Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             ChoiceChip(label: const Text('Reply'), selected: !_logGuest, onSelected: (_) => setState(() => _logGuest = false)),
-            const SizedBox(width: 6),
             ChoiceChip(
                 key: const Key('log-guest'), label: const Text('Log guest message'), selected: _logGuest, onSelected: (_) => setState(() => _logGuest = true)),
-            const Spacer(),
             TextButton.icon(
                 key: const Key('quick-replies'), onPressed: _quickReplies, icon: const Icon(Icons.bolt, size: 18), label: const Text('Quick replies')),
           ]),

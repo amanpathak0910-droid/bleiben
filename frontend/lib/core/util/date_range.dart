@@ -316,6 +316,7 @@ class _PickerDialogState extends State<_PickerDialog> {
               child: Container(color: AppTheme.sage.withValues(alpha: _end == null ? .4 : .75)),
             ),
           InkResponse(
+            key: Key('cal-day-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}'),
             onTap: enabled ? () => _tap(d) : null,
             radius: 20,
             child: Container(

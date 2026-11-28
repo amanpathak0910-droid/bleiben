@@ -2,25 +2,31 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/util/date_range.dart';
 import '../../core/util/input_rules.dart';
-import '../../core/config/api_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/razorpay.dart';
 import '../bookings/bookings_api.dart' show money, prettyDate, ymd;
+import '../home/home_sections.dart' show BleibenWordmark;
+import '../marketplace/stays_screen.dart' show GuestCount, mediaUrl, pickGuests;
 
 /// Guest-facing direct booking page (`/p/<slug>`): MVP plan §6 —
 /// guest selects dates → enters details → Bleiben holds the room → payment is
 /// verified → the reservation is confirmed. No login needed.
 class PublicBookingScreen extends StatefulWidget {
-  const PublicBookingScreen({super.key, required this.api, required this.slug, this.initialRange});
+  const PublicBookingScreen({super.key, required this.api, required this.slug, this.initialRange, this.initialGuests});
 
   final ApiClient api;
   final String slug;
+
+  /// Guests carried over from the stays search (?adults&children&infants&pets).
+  final GuestCount? initialGuests;
 
   /// Dates from the link (?checkin=YYYY-MM-DD&checkout=YYYY-MM-DD).
   final DateTimeRange? initialRange;
@@ -35,8 +41,16 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   Map<String, dynamic>? _stay;
   String? _error;
   DateTimeRange? _dates;
-  int _adults = 2;
-  int _children = 0;
+  late int _adults = widget.initialGuests?.adults ?? 2;
+  late int _children = widget.initialGuests?.children ?? 0;
+  late int _infants = widget.initialGuests?.infants ?? 0;
+  late int _pets = widget.initialGuests?.pets ?? 0;
+
+  /// Day-by-day availability for the calendar (from the stay's /availability).
+  Map<String, Map<String, dynamic>> _days = {};
+  late DateTime _calMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime? _calStart;
+  bool _showAllAbout = false;
   Map<int, Map<String, dynamic>> _quotes = {};
   bool _quoting = false;
   int? _roomId;
@@ -64,7 +78,11 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   void initState() {
     super.initState();
     _dates = widget.initialRange;
-    _load().then((_) => _quote());
+    if (_dates != null) _calMonth = DateTime(_dates!.start.year, _dates!.start.month);
+    _load().then((_) {
+      _quote();
+      _loadDays();
+    });
   }
 
   @override
@@ -83,6 +101,42 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     } catch (e) {
       if (mounted) setState(() => _error = e is ApiException ? e.message : 'This booking page could not load.');
     }
+  }
+
+  /// Availability for the two months on screen.
+  Future<void> _loadDays() async {
+    try {
+      final r = (await widget.api.get('$_base/availability?from=${ymd(_calMonth)}&days=62') as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      setState(() => _days = {for (final d in (r['days'] as List).cast<Map>()) d['date'] as String: d.cast<String, dynamic>()});
+    } catch (_) {
+      // Calendar shows no availability marks if this fails.
+    }
+  }
+
+  Future<void> _changeGuests() async {
+    final g = await pickGuests(
+      context,
+      GuestCount(adults: _adults, children: _children, infants: _infants, pets: _pets),
+      max: (_stay?['max_guests'] as num?)?.toInt(),
+    );
+    if (g == null) return;
+    setState(() => (_adults = g.adults, _children = g.children, _infants = g.infants, _pets = g.pets));
+    _quote();
+  }
+
+  /// Tap days in the availability calendar: first tap = check-in, second = check-out.
+  void _tapDay(DateTime d) {
+    final day = DateUtils.dateOnly(d);
+    if (_calStart == null || !day.isAfter(_calStart!)) {
+      setState(() => _calStart = day);
+      return;
+    }
+    setState(() {
+      _dates = DateTimeRange(start: _calStart!, end: day);
+      _calStart = null;
+    });
+    _quote();
   }
 
   Future<void> _pickDates() async {
@@ -112,6 +166,9 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       setState(() {
         _quotes = {for (final q in (r['rooms'] as List).cast<Map>()) (q['room_id'] as num).toInt(): q.cast<String, dynamic>()};
         if (_roomId != null && _quotes[_roomId]?['available'] != true) _roomId = null;
+        // One free room (e.g. an entire place): pick it so the guest can book straight away.
+        final free = _quotes.entries.where((e) => e.value['available'] == true).toList();
+        if (_roomId == null && free.length == 1) _roomId = free.first.key;
       });
     } catch (e) {
       if (mounted) _snack(e is ApiException ? e.message : 'Could not check prices');
@@ -134,6 +191,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         'check_out': ymd(_dates!.end),
         'adults': _adults,
         'children': _children,
+        'infants': _infants,
+        'pets': _pets,
         'guest': {'name': _name.text.trim(), 'phone': _phone.text.trim(), 'email': _email.text.trim()},
         'notes': _notes.text.trim(),
       }, auth: false) as Map)
@@ -242,103 +301,435 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   Widget build(BuildContext context) {
     final s = _stay;
     return Scaffold(
-      backgroundColor: AppTheme.paper,
-      body: s == null
-          ? Center(
-              child: _error == null
-                  ? const CircularProgressIndicator()
-                  : Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(_error!, textAlign: TextAlign.center, style: AppFonts.sans(fontSize: 17, color: AppTheme.muted)),
+      backgroundColor: Colors.white,
+      body: Column(children: [
+        _topBar(),
+        Expanded(
+          child: s == null
+              ? Center(
+                  child: _error == null
+                      ? const CircularProgressIndicator()
+                      : Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(_error!, textAlign: TextAlign.center, style: AppFonts.sans(fontSize: 17, color: AppTheme.muted)),
+                        ),
+                )
+              : LayoutBuilder(builder: (context, c) {
+                  final wide = c.maxWidth >= 960;
+                  final pad = wide ? 32.0 : 14.0;
+                  if (!wide) {
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 30),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        _header(s, wide: false),
+                        const SizedBox(height: 16),
+                        _panel(s),
+                        const SizedBox(height: 20),
+                        _details(s, wide: false),
+                      ]),
+                    );
+                  }
+                  // Wide: details scroll, the booking card stays in place on the right.
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1240),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(pad, 20, 12, 40),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_header(s, wide: true), const SizedBox(height: 20), _details(s, wide: true)]),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 410,
+                          child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(16, 20, pad, 30), child: _panel(s)),
+                        ),
+                      ]),
                     ),
-            )
-          : LayoutBuilder(builder: (context, c) {
-              final wide = c.maxWidth >= 960;
-              final main = _details(s);
-              final side = _panel(s);
-              return SingleChildScrollView(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 14, vertical: 20),
-                      child: wide
-                          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Expanded(child: main),
-                              const SizedBox(width: 28),
-                              SizedBox(width: 400, child: side),
-                            ])
-                          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [side, const SizedBox(height: 20), main]),
-                    ),
-                  ),
-                ),
-              );
-            }),
+                  );
+                }),
+        ),
+      ]),
     );
   }
 
-  Widget _photo(String url, {double h = 260, double w = double.infinity}) => ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Image.network(
-          url.startsWith('http') ? url : '${ApiConfig.baseUrl}$url',
-          height: h,
-          width: w,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => Container(height: h, width: w, color: AppTheme.sage, child: const Icon(Icons.image_outlined, color: AppTheme.muted)),
+  void _toStays() {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      nav.pushNamed('/stays');
+    }
+  }
+
+  Widget _topBar() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: AppTheme.border))),
+        child: SafeArea(
+          bottom: false,
+          child: Row(children: [
+            const BleibenWordmark(),
+            const Spacer(),
+            TextButton.icon(key: const Key('back-to-stays'), onPressed: _toStays, icon: const Icon(Icons.travel_explore, size: 18), label: const Text('More stays')),
+          ]),
         ),
       );
 
-  Widget _details(Map<String, dynamic> s) {
+  /// Breadcrumb, title, place and the photo gallery.
+  Widget _header(Map<String, dynamic> s, {required bool wide}) {
     final photos = (s['photos'] as List).cast<String>();
-    final amenities = (s['amenities'] as List).map((e) => '$e').toList();
-    final rules = (s['house_rules'] as Map?) ?? const {};
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(s['title'] as String, style: AppFonts.display(fontSize: 34, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 4),
-      Text([s['property_type'], s['location']].where((e) => e != null && '$e'.isNotEmpty).join(' · '), style: AppFonts.sans(color: AppTheme.muted, fontSize: 15)),
-      const SizedBox(height: 16),
-      if (photos.isNotEmpty) ...[
-        _photo(photos.first),
-        if (photos.length > 1) ...[
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 90,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: photos.length - 1,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => _photo(photos[i + 1], h: 90, w: 130),
+    final crumbs = Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+      InkWell(onTap: _toStays, child: Text('Stays', style: AppFonts.sans(fontSize: 13, color: AppTheme.forest, decoration: TextDecoration.underline))),
+      if ('${s['city']}'.isNotEmpty) Text('  ›  ${s['city']}', style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
+      Text('  ›  ${s['title']}', overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
+    ]);
+    Widget img(int i, {BorderRadius? r}) => GestureDetector(
+          onTap: () => _gallery(photos, i),
+          child: ClipRRect(
+            borderRadius: r ?? BorderRadius.zero,
+            child: Image.network(mediaUrl(photos[i]), fit: BoxFit.cover, width: double.infinity, height: double.infinity,
+                errorBuilder: (_, __, ___) => Container(color: AppTheme.sage, child: const Icon(Icons.image_outlined, color: AppTheme.muted))),
+          ),
+        );
+    Widget gallery;
+    if (photos.isEmpty) {
+      gallery = Container(height: 220, decoration: BoxDecoration(color: AppTheme.sage, borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.home_work_outlined, size: 48, color: AppTheme.forest));
+    } else if (wide && photos.length >= 5) {
+      gallery = SizedBox(
+        height: 400,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Row(children: [
+            Expanded(flex: 2, child: img(0)),
+            const SizedBox(width: 8),
+            Expanded(child: Column(children: [Expanded(child: img(1)), const SizedBox(height: 8), Expanded(child: img(2))])),
+            const SizedBox(width: 8),
+            Expanded(child: Column(children: [Expanded(child: img(3)), const SizedBox(height: 8), Expanded(child: img(4))])),
+          ]),
+        ),
+      );
+    } else {
+      gallery = SizedBox(height: wide ? 400 : 240, child: img(0, r: BorderRadius.circular(16)));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      crumbs,
+      const SizedBox(height: 10),
+      Text(s['title'] as String, style: AppFonts.display(fontSize: wide ? 32 : 26, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 2),
+      Text([s['location'], 'India'].where((e) => e != null && '$e'.isNotEmpty).join(', '), style: AppFonts.sans(color: AppTheme.muted, fontSize: 14.5)),
+      const SizedBox(height: 14),
+      Stack(children: [
+        gallery,
+        if (photos.length > 1)
+          Positioned(
+            right: 14,
+            bottom: 14,
+            child: ElevatedButton.icon(
+              key: const Key('view-photos'),
+              onPressed: () => _gallery(photos, 0),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppTheme.ink, minimumSize: const Size(0, 38), elevation: 2),
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: Text('View ${photos.length} photos'),
             ),
           ),
-        ],
-      ],
-      if ((s['description'] as String).isNotEmpty) ...[
-        const SizedBox(height: 18),
-        Text(s['description'] as String, style: AppFonts.sans(fontSize: 15.5, height: 1.5)),
-      ],
-      if (amenities.isNotEmpty) ...[
-        const SizedBox(height: 20),
-        Text('Amenities', style: AppFonts.sans(fontSize: 18, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final a in amenities) Chip(label: Text(a.replaceAll('_', ' ')))]),
-      ],
-      const SizedBox(height: 20),
-      Text('Rooms', style: AppFonts.sans(fontSize: 18, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      for (final r in (s['rooms'] as List).cast<Map>()) _roomTile(r),
-      const SizedBox(height: 20),
-      Text('Good to know', style: AppFonts.sans(fontSize: 18, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 6),
-      if ('${s['check_in_time']}'.isNotEmpty) Text('Check-in from ${s['check_in_time']}'),
-      if ('${s['check_out_time']}'.isNotEmpty) Text('Check-out by ${s['check_out_time']}'),
-      if ('${s['cancellation_policy']}'.isNotEmpty) Text('Cancellation policy: ${'${s['cancellation_policy']}'.replaceAll('_', ' ')}'),
-      if (rules['smokingAllowed'] == false) const Text('No smoking'),
-      if (rules['partiesAllowed'] == false) const Text('No parties'),
-      if (rules['petsAllowed'] == false) const Text('No pets'),
-      if ('${rules['additionalRules'] ?? ''}'.isNotEmpty) Text('${rules['additionalRules']}'),
-      const SizedBox(height: 30),
-      Text('Booked directly with the host · powered by Bleiben', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.hint)),
+      ]),
     ]);
+  }
+
+  void _gallery(List<String> photos, int start) {
+    final ctrl = PageController(initialPage: start);
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(children: [
+          PageView.builder(
+            controller: ctrl,
+            itemCount: photos.length,
+            itemBuilder: (_, i) => InteractiveViewer(child: Center(child: Image.network(mediaUrl(photos[i]), fit: BoxFit.contain))),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close, color: Colors.white)),
+          ),
+          Positioned(
+            left: 8,
+            top: 0,
+            bottom: 0,
+            child: Center(child: IconButton(onPressed: () => ctrl.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut), icon: const Icon(Icons.chevron_left, color: Colors.white, size: 36))),
+          ),
+          Positioned(
+            right: 8,
+            top: 0,
+            bottom: 0,
+            child: Center(child: IconButton(onPressed: () => ctrl.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut), icon: const Icon(Icons.chevron_right, color: Colors.white, size: 36))),
+          ),
+        ]),
+      ),
+    ).then((_) => ctrl.dispose());
+  }
+
+  Widget _section(String title, List<Widget> children, {Key? key}) => Column(key: key, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Divider(height: 40),
+        Text(title, style: AppFonts.sans(fontSize: 20, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        ...children,
+      ]);
+
+  static const _labels = {'wifi': 'Wi-Fi', 'tv': 'TV', 'ac': 'AC', 'hot_water': 'Hot water', 'ev_charger': 'EV charger', 'bbq': 'BBQ grill'};
+
+  static String _pretty(String v) =>
+      _labels[v.toLowerCase()] ?? v.replaceAll('_', ' ').replaceFirstMapped(RegExp(r'^\w'), (m) => m[0]!.toUpperCase());
+
+  Widget _details(Map<String, dynamic> s, {required bool wide}) {
+    final amenities = (s['amenities'] as List).map((e) => _pretty('$e')).toList();
+    final rules = (s['house_rules'] as Map?) ?? const {};
+    final host = (s['host'] as Map?) ?? const {};
+    final hostName = '${host['name'] ?? ''}'.trim();
+    final joined = DateTime.tryParse('${host['joined'] ?? ''}');
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    final facts = [
+      if ((s['max_guests'] as num? ?? 0) > 0) '${s['max_guests']} Guests',
+      if (s['bedrooms'] != null) '${s['bedrooms']} Bedroom${s['bedrooms'] == 1 ? '' : 's'}',
+      if (s['beds'] != null) '${s['beds']} Bed${s['beds'] == 1 ? '' : 's'}',
+      if (s['bathrooms'] != null) '${s['bathrooms']} Bathroom${s['bathrooms'] == 1 ? '' : 's'}',
+    ].join(' · ');
+    final desc = '${s['description'] ?? ''}'.trim();
+    final lat = (s['lat'] as num?)?.toDouble();
+    final lng = (s['lng'] as num?)?.toDouble();
+    final nightsLabel = _dates == null ? 'Select your dates' : '${_dates!.duration.inDays} night${_dates!.duration.inDays == 1 ? '' : 's'} in ${s['city'] ?? s['title']}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        CircleAvatar(radius: 24, backgroundColor: AppTheme.sage, child: Text(hostName.isEmpty ? 'H' : hostName[0].toUpperCase(), style: AppFonts.sans(fontWeight: FontWeight.w700, color: AppTheme.forest))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Entire ${'${s['property_type'] ?? 'stay'}'.toLowerCase()} hosted by ${hostName.isEmpty ? 'your host' : hostName}', style: AppFonts.sans(fontSize: 17, fontWeight: FontWeight.w600)),
+            if (facts.isNotEmpty) Text(facts, style: AppFonts.sans(color: AppTheme.muted, fontSize: 13.5)),
+          ]),
+        ),
+      ]),
+      if (desc.isNotEmpty)
+        _section('About this place', [
+          Text(desc, maxLines: _showAllAbout ? null : 4, overflow: _showAllAbout ? null : TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 15, height: 1.55)),
+          if (desc.length > 260)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => setState(() => _showAllAbout = !_showAllAbout), child: Text(_showAllAbout ? 'Show less' : 'Show more ›')),
+            ),
+        ]),
+      if (amenities.isNotEmpty)
+        _section('What this place offers', [
+          Wrap(spacing: 0, runSpacing: 10, children: [
+            for (final a in amenities.take(6))
+              SizedBox(
+                width: 260,
+                child: Row(children: [const Icon(Icons.check_circle_outline, size: 20, color: AppTheme.forest), const SizedBox(width: 10), Expanded(child: Text(a))]),
+              ),
+          ]),
+          if (amenities.length > 6)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: OutlinedButton(
+                  key: const Key('all-amenities'),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('What this place offers'),
+                      content: SizedBox(
+                        width: 420,
+                        child: ListView(shrinkWrap: true, children: [
+                          for (final a in amenities) ListTile(dense: true, leading: const Icon(Icons.check_circle_outline, color: AppTheme.forest), title: Text(a)),
+                        ]),
+                      ),
+                      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+                    ),
+                  ),
+                  child: Text('Show all ${amenities.length} amenities'),
+                ),
+              ),
+            ),
+        ]),
+      _section('Choose your room', [for (final r in (s['rooms'] as List).cast<Map>()) _roomTile(r)]),
+      _section(nightsLabel, [
+        if (_dates != null) Text('${prettyDate(ymd(_dates!.start), year: true)} – ${prettyDate(ymd(_dates!.end), year: true)}', style: AppFonts.sans(color: AppTheme.muted)),
+        if (_calStart != null) Text('Now pick your check-out day', style: AppFonts.sans(color: AppTheme.forest, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        _availabilityCalendar(wide),
+      ], key: const Key('availability')),
+      if (lat != null && lng != null)
+        _section("Where you'll be", [
+          SizedBox(
+            height: 320,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: FlutterMap(
+                options: MapOptions(initialCenter: LatLng(lat, lng), initialZoom: 13),
+                children: [
+                  TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'in.co.bleiben'),
+                  MarkerLayer(markers: [
+                    Marker(point: LatLng(lat, lng), width: 44, height: 44, child: const Icon(Icons.location_on, color: AppTheme.forest, size: 44)),
+                  ]),
+                  const RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap contributors')]),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text('${s['location']}', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+        ]),
+      if ('${s['cancellation_policy']}'.isNotEmpty)
+        _section('Cancellation policy', [
+          Text('${_pretty('${s['cancellation_policy']}')} policy', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+          if ('${s['cancellation_policy_text'] ?? ''}'.isNotEmpty) Text('${s['cancellation_policy_text']}', style: AppFonts.sans(color: AppTheme.muted, height: 1.5)),
+        ]),
+      _section('House rules', [
+        if ('${s['check_in_time']}'.isNotEmpty) _rule(Icons.login, 'Check-in from ${s['check_in_time']}'),
+        if ('${s['check_out_time']}'.isNotEmpty) _rule(Icons.logout, 'Check-out by ${s['check_out_time']}'),
+        _rule(Icons.pets, rules['petsAllowed'] == true ? 'Pets allowed' : 'No pets'),
+        _rule(Icons.smoke_free, rules['smokingAllowed'] == true ? 'Smoking allowed' : 'No smoking'),
+        _rule(Icons.celebration_outlined, rules['partiesAllowed'] == true ? 'Parties and events allowed' : 'No parties or events'),
+        if ('${rules['additionalRules'] ?? ''}'.isNotEmpty) _rule(Icons.info_outline, '${rules['additionalRules']}'),
+      ]),
+      _section('Host information', [
+        Row(children: [
+          CircleAvatar(radius: 26, backgroundColor: AppTheme.sage, child: Text(hostName.isEmpty ? 'H' : hostName[0].toUpperCase(), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 18, color: AppTheme.forest))),
+          const SizedBox(width: 12),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Hosted by ${hostName.isEmpty ? 'your host' : hostName}', style: AppFonts.sans(fontSize: 16, fontWeight: FontWeight.w600)),
+            if (joined != null) Text('Joined in ${months[joined.month - 1]} ${joined.year}', style: AppFonts.sans(color: AppTheme.muted)),
+          ]),
+        ]),
+        const SizedBox(height: 10),
+        Text('Booked directly with the host · powered by Bleiben', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.hint)),
+      ]),
+    ]);
+  }
+
+  Widget _rule(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [Icon(icon, size: 20, color: AppTheme.inkSoft), const SizedBox(width: 10), Expanded(child: Text(text))]),
+      );
+
+  /// Two months (one on phones) with free / taken days; tap to choose dates.
+  Widget _availabilityCalendar(bool wide) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final shown = wide ? 2 : 1;
+    const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    Widget month(DateTime m) {
+      final days = DateUtils.getDaysInMonth(m.year, m.month);
+      final lead = DateTime(m.year, m.month).weekday % 7; // Sunday first
+      final cells = <Widget>[
+        for (final w in const ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+          Center(child: Text(w, style: AppFonts.sans(fontSize: 12, color: AppTheme.muted, fontWeight: FontWeight.w600))),
+        for (var i = 0; i < lead; i++) const SizedBox(),
+        for (var n = 1; n <= days; n++) _calDay(DateTime(m.year, m.month, n), today),
+      ];
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('${names[m.month - 1]} ${m.year}', textAlign: TextAlign.center, style: AppFonts.sans(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        GridView.count(crossAxisCount: 7, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), childAspectRatio: 1.15, children: cells),
+      ]);
+    }
+
+    final canBack = !DateTime(_calMonth.year, _calMonth.month).isBefore(DateTime(today.year, today.month + 1));
+    return Column(children: [
+      Row(children: [
+        IconButton(
+          tooltip: 'Previous month',
+          onPressed: canBack
+              ? () {
+                  setState(() => _calMonth = DateTime(_calMonth.year, _calMonth.month - 1));
+                  _loadDays();
+                }
+              : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        const Spacer(),
+        Wrap(spacing: 14, children: [
+          _legend(AppTheme.forest, 'Selected'),
+          _legend(Colors.white, 'Available', border: true),
+          _legend(const Color(0xFFEDEBE7), 'Not available'),
+        ]),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Next month',
+          onPressed: () {
+            setState(() => _calMonth = DateTime(_calMonth.year, _calMonth.month + 1));
+            _loadDays();
+          },
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ]),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (var i = 0; i < shown; i++) ...[
+          if (i > 0) const SizedBox(width: 28),
+          Expanded(child: month(DateTime(_calMonth.year, _calMonth.month + i))),
+        ],
+      ]),
+      if (_dates != null || _calStart != null)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => setState(() {
+              _dates = null;
+              _calStart = null;
+              _quotes = {};
+              _roomId = null;
+            }),
+            child: const Text('Clear dates'),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _legend(Color c, String t, {bool border = false}) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3), border: border ? Border.all(color: AppTheme.border) : null)),
+        const SizedBox(width: 5),
+        Text(t, style: AppFonts.sans(fontSize: 12, color: AppTheme.muted)),
+      ]);
+
+  Widget _calDay(DateTime d, DateTime today) {
+    final key = ymd(d);
+    final info = _days[key];
+    final past = d.isBefore(today);
+    final taken = info != null && info['available'] != true;
+    final start = _calStart ?? _dates?.start;
+    final end = _calStart == null ? _dates?.end : null;
+    final isEdge = start == d || end == d;
+    final inside = start != null && end != null && d.isAfter(start) && d.isBefore(end);
+    final enabled = !past && (!taken || (start != null && _calStart != null && d.isAfter(start)));
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: Material(
+        color: isEdge
+            ? AppTheme.forest
+            : inside
+                ? AppTheme.sage
+                : past || taken
+                    ? const Color(0xFFEDEBE7)
+                    : Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          key: Key('cal-$key'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: enabled ? () => _tapDay(d) : null,
+          child: Center(
+            child: Text('${d.day}',
+                style: AppFonts.sans(
+                  fontSize: 13.5,
+                  fontWeight: isEdge ? FontWeight.w700 : FontWeight.w500,
+                  color: isEdge ? Colors.white : past || taken ? AppTheme.hint : AppTheme.ink,
+                  decoration: taken && !past ? TextDecoration.lineThrough : null,
+                )),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _roomTile(Map r) {
@@ -381,18 +772,17 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     );
   }
 
-  Widget _counter(String label, int v, int min, ValueChanged<int> on) => Row(children: [
-        Expanded(child: Text(label)),
-        IconButton(tooltip: 'Fewer $label', onPressed: v > min ? () => on(v - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
-        Text('$v', style: AppFonts.sans(fontWeight: FontWeight.w700)),
-        IconButton(tooltip: 'More $label', onPressed: v < 20 ? () => on(v + 1) : null, icon: const Icon(Icons.add_circle_outline)),
-      ]);
-
   Widget _panel(Map<String, dynamic> s) {
     final mode = s['booking_mode'] as String;
     Widget card(Widget child) => Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: AppTheme.border), borderRadius: BorderRadius.circular(AppTheme.radiusCard)),
+          key: const Key('booking-card'),
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: AppTheme.border),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 24, offset: Offset(0, 8))],
+          ),
           child: child,
         );
     if (mode == 'closed') {
@@ -407,45 +797,76 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         return card(_guestForm(mode));
       case _Step.browse:
         final q = _roomId == null ? null : _quotes[_roomId];
+        final rooms = (s['rooms'] as List).cast<Map>();
+        final fromPrice = rooms.map((r) => (r['price_from'] as num)).fold<num?>(null, (m, p) => m == null || p < m ? p : m) ?? 0;
+        final perNight = q == null ? fromPrice : (q['total'] as num) / (q['nights'] as num);
+        Widget box(String label, String value, VoidCallback onTap, Key key) => InkWell(
+              key: key,
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(border: Border.all(color: AppTheme.border), borderRadius: BorderRadius.circular(10)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, style: AppFonts.sans(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.muted)),
+                  Text(value, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontWeight: FontWeight.w600)),
+                ]),
+              ),
+            );
+        final guests = GuestCount(adults: _adults, children: _children, infants: _infants, pets: _pets);
         return card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(mode == 'instant' ? 'Book your stay' : 'Request to book', style: AppFonts.sans(fontSize: 20, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            key: const Key('pick-dates'),
-            onPressed: _pickDates,
-            icon: const Icon(Icons.date_range_outlined),
-            label: Text(_dates == null ? 'Add dates' : '${prettyDate(ymd(_dates!.start))} → ${prettyDate(ymd(_dates!.end), year: true)}'),
-          ),
-          const SizedBox(height: 6),
-          _counter('Adults', _adults, 1, (v) {
-            setState(() => _adults = v);
-            _quote();
-          }),
-          _counter('Children', _children, 0, (v) {
-            setState(() => _children = v);
-            _quote();
-          }),
-          if (_quoting) const LinearProgressIndicator(minHeight: 2),
-          if (_dates != null && !_quoting && _quotes.values.every((x) => x['available'] != true))
+          Text.rich(TextSpan(children: [
+            TextSpan(text: q == null ? 'From ' : '', style: AppFonts.sans(color: AppTheme.muted)),
+            TextSpan(text: money(perNight.round()), style: AppFonts.sans(fontSize: 24, fontWeight: FontWeight.w700)),
+            TextSpan(text: ' / night', style: AppFonts.sans(color: AppTheme.muted)),
+          ])),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: box('CHECK-IN', _dates == null ? 'Add date' : prettyDate(ymd(_dates!.start), year: true), _pickDates, const Key('pick-dates'))),
+            const SizedBox(width: 8),
+            Expanded(child: box('CHECK-OUT', _dates == null ? 'Add date' : prettyDate(ymd(_dates!.end), year: true), _pickDates, const Key('pick-checkout'))),
+          ]),
+          const SizedBox(height: 8),
+          box('GUESTS', guests.label, _changeGuests, const Key('pick-guests')),
+          if (_quoting) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
+          if (_dates != null && !_quoting && _quotes.isNotEmpty && _quotes.values.every((x) => x['available'] != true))
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 10),
               child: Text('No rooms are free for these dates and guests. Try other dates.', style: AppFonts.sans(color: AppTheme.danger)),
             ),
+          if (_dates != null && _roomId == null && _quotes.values.any((x) => x['available'] == true))
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(rooms.length == 1 ? 'Select the room below to continue.' : 'Choose a room below to continue.', style: AppFonts.sans(color: AppTheme.forest, fontWeight: FontWeight.w600)),
+            ),
           if (q != null) ...[
-            const Divider(height: 24),
-            _line('${money((q['stay'] as num) / (q['nights'] as num))} × ${q['nights']} night(s)', money(q['stay'] as num)),
+            const Divider(height: 26),
+            _line('${money((q['stay'] as num) / (q['nights'] as num))} × ${q['nights']} night${q['nights'] == 1 ? '' : 's'}', money(q['stay'] as num)),
             if ((q['extra_guest_charge'] as num) > 0) _line('Extra guests', money(q['extra_guest_charge'] as num)),
-            _line('Total', money(q['total'] as num), bold: true),
+            const Divider(height: 18),
+            _line('Total price', money(q['total'] as num), bold: true),
             if (mode == 'instant' && (s['advance_percent'] as num) > 0 && (s['advance_percent'] as num) < 100)
               Text('Pay ${s['advance_percent']}% now (${money(((q['total'] as num) * (s['advance_percent'] as num) / 100).ceil())}), the rest at the property.',
                   style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           ElevatedButton(
             key: const Key('continue-booking'),
-            onPressed: q == null ? null : () => setState(() => _step = _Step.details),
-            child: Text(_roomId == null ? (_dates == null ? 'Add dates to see prices' : 'Select a room') : 'Continue'),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: q != null
+                ? () => setState(() => _step = _Step.details)
+                : _dates == null
+                    ? _pickDates
+                    : null,
+            child: Text(q != null
+                ? (mode == 'instant' ? 'Complete booking' : 'Request to book')
+                : _dates == null
+                    ? 'Check availability'
+                    : 'Select a room'),
           ),
+          const SizedBox(height: 8),
+          Text(mode == 'instant' ? 'You pay securely online; the booking is confirmed right away.' : "You won't be charged yet — the host confirms first.",
+              textAlign: TextAlign.center, style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
         ]));
     }
   }

@@ -209,7 +209,7 @@ void main() {
 
     await tester.tap(find.text('Pick a date'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.byKey(const Key('picker-apply')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('11:30'));

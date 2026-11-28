@@ -498,3 +498,43 @@ test("bug sheet: clusters, clean booking link, instant booking toggle syncs the 
     assert.equal((await h.as("GET", "/api/properties/clusters")).body.length, 0);
   });
 });
+
+test("book your stay marketplace: search, filters, dates, availability, stay details", async (t) => {
+  const fakes = fakeServices();
+  await withServer(memoryDb(t), fakes.services, async (call) => {
+    const h = await setupHost(call, fakes);
+    // A draft (unpublished) property never shows.
+    await h.as("POST", "/api/properties", { title: "Hidden draft", address: { city: "Manali" } });
+
+    let r = await call("GET", "/api/public/marketplace/stays");
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.total, 1);
+    const card = r.body.items[0];
+    assert.equal(card.slug, h.slug);
+    assert.equal(card.city, "Manali");
+    assert.equal(card.price_per_night, 4000);
+
+    assert.equal((await call("GET", "/api/public/marketplace/stays?q=manali")).body.total, 1);
+    assert.equal((await call("GET", "/api/public/marketplace/stays?q=goa")).body.total, 0);
+    assert.equal((await call("GET", "/api/public/marketplace/stays?guests=9")).body.total, 0);
+    assert.equal((await call("GET", "/api/public/marketplace/stays?max_price=3000")).body.total, 0);
+
+    // With dates: the total for the stay; a fully booked range drops the stay.
+    r = await call("GET", `/api/public/marketplace/stays?checkin=${D(3)}&checkout=${D(5)}&guests=2`);
+    assert.equal(r.body.items[0].total, 8000);
+    assert.equal(r.body.items[0].nights, 2);
+    await h.as("POST", "/api/bookings", { room_id: h.room.id, check_in: D(3), check_out: D(5), guest: { name: "Ravi Kumar", phone: "+91 98111 11111" }, source: "phone" });
+    assert.equal((await call("GET", `/api/public/marketplace/stays?checkin=${D(3)}&checkout=${D(5)}`)).body.total, 0);
+
+    const f = await call("GET", "/api/public/marketplace/filters");
+    assert.deepEqual(f.body.cities.map((c) => c.name), ["Manali"]);
+    assert.equal(f.body.price.min, 4000);
+
+    const a = await call("GET", `/api/public/stays/${h.slug}/availability?from=${D(2)}&days=4`);
+    assert.deepEqual(a.body.days.map((d) => d.available), [true, false, false, true]);
+
+    const stay = await call("GET", `/api/public/stays/${h.slug}`);
+    assert.equal(stay.body.host.name.length > 0, true);
+    assert.equal(stay.body.max_guests, 3);
+  });
+});
