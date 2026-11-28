@@ -19,6 +19,7 @@ time, so re-check a screen live before copying fine detail.
 | [06-property-listing-wizard.md](06-property-listing-wizard.md) | The full "list your property" flow, live: start-trial form, start page, all 19 steps with fields and options, AI assistant, publish | Property / unit setup (Aman), first-property onboarding |
 | [07-host-control-center-mvp.md](07-host-control-center-mvp.md) | **Host Control Center, module by module, following the Bleiben MVP plan**: plan scope, Homeyhuts reference (live + code), and the Bleiben R1 screens and APIs to build | Planning or building any host module |
 | [08-locked-modules.md](08-locked-modules.md) | Dashboard, Calendar, Reservations, Expenses, Inbox in detail: filters, columns, actions, states, APIs (from code; locked on the REA account) | Building those modules |
+| [09-book-your-stay.md](09-book-your-stay.md) | Guest booking journey ("Book your stay"): /stays, search + map, property page, booking card, CTA by host plan, checkout APIs, and gaps vs Bleiben | Building the guest-facing stays / booking pages |
 | [05-bleiben-mapping.md](05-bleiben-mapping.md) | How the homyhuts features map to Bleiben's PRD/MVP, and what is built | Planning a task / checking scope |
 | [raw/routes.txt](raw/routes.txt) | Every route in both apps, with access rules | Quick lookup |
 | [raw/endpoints-guest-portal.txt](raw/endpoints-guest-portal.txt) | 69 API calls made by homeyhuts.com | API naming / shapes |

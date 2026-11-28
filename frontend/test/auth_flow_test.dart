@@ -367,7 +367,9 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('field-first_name')), '');
     await tester.enterText(find.byKey(const ValueKey('field-pincode')), '12');
-    await tester.ensureVisible(find.text('Save changes'));
+    await tester.scrollUntilVisible(find.text('Save changes'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(find.text('Pincode should be 6 digits'), findsOneWidget);
@@ -380,7 +382,9 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('field-pincode')), '682001');
     await tester.enterText(find.byKey(const ValueKey('field-city')), 'Kochi');
-    await tester.ensureVisible(find.text('Save changes'));
+    await tester.scrollUntilVisible(find.text('Save changes'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 

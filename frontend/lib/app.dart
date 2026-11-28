@@ -7,6 +7,7 @@ import 'features/auth/login_screen.dart';
 import 'features/account/account_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/host/host_control_center.dart';
+import 'features/marketplace/public_routes.dart';
 
 class BleibenApp extends StatelessWidget {
   const BleibenApp({super.key, required this.auth, required this.api});
@@ -30,11 +31,24 @@ class BleibenApp extends StatelessWidget {
           theme: AppTheme.light,
           // Named routes so the Host Control Center lives at /host/<section>
           // and a browser refresh lands back on it (signed in) instead of home.
-          onGenerateInitialRoutes: (initial) => [
-            _homeRoute(signedIn),
-            if (signedIn && _hostSection(initial) != null) _hostRoute(_hostSection(initial)!),
-          ],
+          onGenerateInitialRoutes: (initial) {
+            // Guest pages: a stay opened from its link or QR keeps the
+            // marketplace underneath, so "More stays" goes back to it.
+            final guest = publicRoute(initial, api);
+            if (guest != null) {
+              return [
+                if (bookingSlug(Uri.parse(initial)) != null) publicRoute('/stays', api)!,
+                guest,
+              ];
+            }
+            return [
+              _homeRoute(signedIn),
+              if (signedIn && _hostSection(initial) != null) _hostRoute(_hostSection(initial)!),
+            ];
+          },
           onGenerateRoute: (settings) {
+            final guest = publicRoute(settings.name ?? '/', api);
+            if (guest != null) return guest;
             final section = _hostSection(settings.name ?? '/');
             if (signedIn && section != null) return _hostRoute(section);
             return _homeRoute(signedIn);

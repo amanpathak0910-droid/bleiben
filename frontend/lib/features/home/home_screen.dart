@@ -161,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case AccountAction.about:
         _notice('About us is coming soon.');
       case AccountAction.bookStay:
-        _notice('Booking a stay is coming soon.');
+        Navigator.of(context).pushNamed('/stays');
       case AccountAction.trips ||
             AccountAction.accountSettings ||
             AccountAction.logout:

@@ -17,6 +17,7 @@ import { createOrder, orgGateway, verifyPayment, verifyWebhook } from "../paymen
 import { hashSecret, secretsMatch } from "../tokens.js";
 import { guestPayDetails, payoutDoc } from "../payments/payout.js";
 import { entitlement } from "../billing/subscription.js";
+import { POLICY_TEXT, searchStays, stayAvailability, stayFilters } from "../marketplace.js";
 
 /**
  * Public direct-booking page (MVP plan §6 core promise):
@@ -62,7 +63,8 @@ async function activeRooms(db, propertyId) {
   return (await db.findDocs("rooms", { property_id: propertyId })).filter((r) => r.status !== "archived");
 }
 
-function publicStay(p, rooms, gateway, open) {
+function publicStay(p, rooms, gateway, open, org = null) {
+  const cap = p.capacity ?? {};
   return {
     slug: p.slug,
     title: p.title,
@@ -80,6 +82,15 @@ function publicStay(p, rooms, gateway, open) {
     house_rules: p.houseRules ?? {},
     cancellation_policy: p.cancellationPolicy ?? "",
     advance_percent: Number(p.advancePercent ?? 0),
+    bedrooms: cap.bedrooms ?? null,
+    beds: cap.beds ?? null,
+    bathrooms: cap.bathrooms ?? null,
+    max_guests: Math.max(cap.guests ?? 0, ...rooms.map((r) => (r.maxAdults ?? 0) + (r.maxChildren ?? 0))),
+    lat: typeof p.address?.lat === "number" ? p.address.lat : null,
+    lng: typeof p.address?.lng === "number" ? p.address.lng : null,
+    cancellation_policy_text: POLICY_TEXT[p.cancellationPolicy] ?? "",
+    instant_booking: p.instantBooking !== false,
+    host: { name: org?.name ?? "", joined: org?.created_at ?? p.created_at ?? null },
     rooms: rooms.map((r) => ({
       id: r.id,
       name: r.name,
@@ -221,7 +232,23 @@ export function publicRouter(db, services = {}) {
       const p = await liveProperty(db, req.params.slug);
       const rooms = await activeRooms(db, p.id);
       const ent = await entitlement(db, p.org_id);
-      return res.json(publicStay(p, rooms, await stayGateway(db, p), ent.bookable));
+      const org = p.org_id != null ? await db.findDoc("organizations", { id: p.org_id }) : null;
+      return res.json(publicStay(p, rooms, await stayGateway(db, p), ent.bookable, org));
+    }),
+  );
+
+  // "Book your stay" marketplace: search across every host's live stays.
+  router.get("/marketplace/stays", handle(async (req, res) => res.json(await searchStays(db, req.query ?? {}))));
+  router.get("/marketplace/filters", handle(async (_req, res) => res.json(await stayFilters(db))));
+
+  // Day-by-day availability for the stay page's calendar (up to 3 months).
+  router.get(
+    "/stays/:slug/availability",
+    handle(async (req, res) => {
+      const p = await liveProperty(db, req.params.slug);
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from ?? "")) ? String(req.query.from) : new Date().toISOString().slice(0, 10);
+      const days = Math.min(93, Math.max(1, Math.floor(Number(req.query.days) || 62)));
+      return res.json(await stayAvailability(db, p, from, days));
     }),
   );
 
@@ -286,6 +313,8 @@ export function publicRouter(db, services = {}) {
           guest,
           adults,
           children,
+          infants: Math.min(10, Math.max(0, Math.floor(Number(body.infants) || 0))),
+          pets: Math.min(5, Math.max(0, Math.floor(Number(body.pets) || 0))),
           quote: q,
           total: q.total,
           amount_due_now: due,
