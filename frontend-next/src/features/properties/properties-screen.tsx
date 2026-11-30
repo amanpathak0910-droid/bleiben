@@ -59,8 +59,10 @@ export function PropertiesScreen({ membership, onCreate, onEditListing, onOpenSe
     load();
   }, [load]);
 
+  // Pushed as its own full-screen page over the Host Control Center (as in Flutter).
   if (openId != null)
     return (
+      <div style={{ position: "fixed", inset: 0, zIndex: 900, background: "var(--paper)", overflowY: "auto" }}>
       <PropertyDetailScreen
         key={openId}
         c={c}
@@ -74,6 +76,7 @@ export function PropertiesScreen({ membership, onCreate, onEditListing, onOpenSe
           load();
         }}
       />
+      </div>
     );
 
   return (
@@ -115,9 +118,9 @@ export function PropertiesScreen({ membership, onCreate, onEditListing, onOpenSe
                 ) : null
               }
               style={{ width: wide ? 340 : "100%" }}
-              inputStyle={{ background: "transparent" }}
+              fill="var(--mist)"
             />
-            <SelectField label="Status" value={status} options={Object.entries(statusFilters).map(([value, label]) => ({ value, label }))} onChange={setStatus} style={{ width: 200 }} />
+            <SelectField label="Status" value={status} options={Object.entries(statusFilters).map(([value, label]) => ({ value, label }))} onChange={setStatus} style={{ width: 200 }} fill="var(--mist)" />
             {canWrite ? (
               <Button icon="add" onClick={onCreate} style={{ minHeight: 50 }}>
                 Create new listing
@@ -243,14 +246,15 @@ function RoomDialog({ room, propertyPrice, close }: { room?: Room; propertyPrice
     <>
       <div className="dialog-title">{room == null ? "Add room" : `Edit ${room.name}`}</div>
       <div className="dialog-body col" style={{ gap: 12 }}>
-        <TextField id="room-name" label="Room name *" placeholder="e.g. Deluxe Room" value={name} onChange={setName} autoFocus maxLength={60} showCounter error={e("name")} />
-        <SelectField label="Room type" value={type} options={Object.entries(roomTypes).map(([value, label]) => ({ value, label }))} onChange={setType} />
+        <TextField fill="var(--mist)" id="room-name" label="Room name *" placeholder="e.g. Deluxe Room" value={name} onChange={setName} autoFocus maxLength={60} showCounter error={e("name")} />
+        <SelectField fill="var(--mist)" label="Room type" value={type} options={Object.entries(roomTypes).map(([value, label]) => ({ value, label }))} onChange={setType} />
         <div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
-          <TextField id="room-adults" label="Adults *" value={adults} onChange={setAdults} filter={filters.digits} inputMode="numeric" error={e("adults")} style={{ flex: 1 }} />
-          <TextField id="room-children" label="Children" value={children} onChange={setChildren} filter={filters.digits} inputMode="numeric" error={e("children")} style={{ flex: 1 }} />
+          <TextField fill="var(--mist)" id="room-adults" label="Adults *" value={adults} onChange={setAdults} filter={filters.digits} inputMode="numeric" error={e("adults")} style={{ flex: 1 }} />
+          <TextField fill="var(--mist)" id="room-children" label="Children" value={children} onChange={setChildren} filter={filters.digits} inputMode="numeric" error={e("children")} style={{ flex: 1 }} />
         </div>
-        <TextField id="room-units" label="Number of units *" value={units} onChange={setUnits} filter={filters.digits} inputMode="numeric" error={e("units")} helper="How many identical rooms of this type" />
+        <TextField fill="var(--mist)" id="room-units" label="Number of units *" value={units} onChange={setUnits} filter={filters.digits} inputMode="numeric" error={e("units")} helper="How many identical rooms of this type" />
         <TextField
+          fill="var(--mist)"
           id="room-price"
           label="Price per night (₹)"
           value={price}
@@ -260,7 +264,7 @@ function RoomDialog({ room, propertyPrice, close }: { room?: Room; propertyPrice
           error={e("price")}
           helper={propertyPrice > 0 ? `Leave empty to use the property price (${moneyPlain(propertyPrice)})` : "Leave empty to use the property price"}
         />
-        <TextField id="room-extra" label="Extra guest charge (₹)" value={extra} onChange={setExtra} filter={filters.digits} inputMode="numeric" error={e("extra")} helper="Per guest per night, optional" />
+        <TextField fill="var(--mist)" id="room-extra" label="Extra guest charge (₹)" value={extra} onChange={setExtra} filter={filters.digits} inputMode="numeric" error={e("extra")} helper="Per guest per night, optional" />
       </div>
       <div className="dialog-actions">
         <Button kind="text" onClick={() => close()}>

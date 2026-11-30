@@ -121,7 +121,7 @@ function LoginScreen() {
 
   const formBody = (
     <>
-      <div style={{ fontSize: 22, fontWeight: 600, textAlign: "center" }}>{isLogin ? "Log in" : "Sign up"}</div>
+      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, textAlign: "center" }}>{isLogin ? "Log in" : "Sign up"}</div>
       <div style={{ height: 18 }} />
       {isLogin ? (
         <TextField label="Email *" value={identifier} onChange={setIdentifier} autoFocus type="email" autoComplete="email" onSubmit={requestOtp} error={errors.identifier} />
@@ -161,7 +161,7 @@ function LoginScreen() {
 
   const otpBody = sent ? (
     <>
-      <div style={{ fontSize: 22, fontWeight: 600, textAlign: "center" }}>Enter OTP</div>
+      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, textAlign: "center" }}>Enter OTP</div>
       <div style={{ height: 8 }} />
       <div style={{ fontSize: 14.5, color: "rgba(32,60,49,.7)", textAlign: "center" }}>
         Please enter the OTP sent to {sent.sentTo}
@@ -213,7 +213,7 @@ function LoginScreen() {
       </div>
       <div className="center" style={{ padding: "8px 28px 40px" }}>
         <div className="col" style={{ width: "100%", maxWidth: 440 }}>
-          <div className="display" style={{ fontSize: 44, fontWeight: 700, letterSpacing: -2.4, textAlign: "center" }} aria-label="Bleiben">
+          <div className="display" style={{ fontFamily: "var(--font-display)", fontSize: 44, fontWeight: 600, letterSpacing: -2.4, textAlign: "center" }} aria-label="Bleiben">
             bleiben<span style={{ color: "var(--terra)", letterSpacing: 0 }}>.</span>
           </div>
           <div style={{ height: 6 }} />

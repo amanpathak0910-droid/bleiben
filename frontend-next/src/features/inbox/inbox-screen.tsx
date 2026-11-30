@@ -55,7 +55,7 @@ function TimeDialog({ initial, close }: { initial: string; close: (v?: string) =
         Send at (IST)
       </div>
       <div className="dialog-body">
-        <input type="time" value={v} onChange={(e) => setV(e.target.value)} style={{ fontSize: 28, padding: 8, border: "1px solid var(--border)", borderRadius: 10, width: "100%" }} />
+        <input type="time" value={v} onChange={(e) => setV(e.target.value)} style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 28, padding: 8, border: "1px solid var(--border)", borderRadius: 10, width: "100%", fontWeight: 500 }} />
       </div>
       <div className="dialog-actions">
         <Button kind="text" onClick={() => close()}>
@@ -157,7 +157,7 @@ export function InboxScreen({ api, bookings, membership, onUnreadChanged }: { ap
   const listPane = (
     <div className="col" style={{ height: "100%" }}>
       <div className="row">
-        <span className="grow" style={{ fontSize: 24, fontWeight: 600 }}>
+        <span className="grow" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>
           Messages
         </span>
         <button id="reply-times" className="chip" style={{ cursor: "pointer", border: "1px solid var(--border)" }} onClick={() => app.openDialog<void>((close) => <ReplyTimes api={api} close={close} />, { width: 528 })}>
@@ -700,7 +700,7 @@ function ReplyTimes({ api, close }: { api: ApiClient; close: () => void }) {
   }, [api, range]);
   const stat = (label: string, value: string) => (
     <div key={label} className="grow col" style={{ alignItems: "center" }}>
-      <span style={{ fontSize: 20, fontWeight: 700 }}>{value}</span>
+      <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600 }}>{value}</span>
       <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{label}</span>
     </div>
   );

@@ -59,7 +59,7 @@ export function DonutChart({ slices, centerValue, centerLabel, size = 150, maxLe
         {arcs}
       </svg>
       <div className="col" style={{ position: "absolute", inset: size * 0.2, alignItems: "center", justifyContent: "center", textAlign: "center" }}>
-        <div style={{ fontSize: 20, fontWeight: 700, whiteSpace: "nowrap", maxWidth: "100%", overflow: "hidden" }}>{centerValue}</div>
+        <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600, whiteSpace: "nowrap", maxWidth: "100%", overflow: "hidden" }}>{centerValue}</div>
         <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{centerLabel}</div>
       </div>
     </div>

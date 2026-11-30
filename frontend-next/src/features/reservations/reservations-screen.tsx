@@ -126,7 +126,7 @@ export function ReservationsScreen({ api, membership }: { api: BookingsApi; memb
   return (
     <div style={{ padding: `20px ${wide ? 32 : 12}px` }}>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <span className="grow" style={{ fontSize: 24, fontWeight: 600 }}>
+        <span className="grow" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>
           Reservations
         </span>
         <span id="reservations-view">

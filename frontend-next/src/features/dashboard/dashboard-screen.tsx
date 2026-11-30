@@ -282,7 +282,7 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
           <Icon name="info" size={15} color="var(--hint)" />
         </span>
       </div>
-      <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{value}</div>
+      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, marginTop: 4 }}>{value}</div>
       <div className="row" style={{ gap: 6, marginTop: 2 }}>
         {ch}
         <span className="grow ellipsis" style={{ fontSize: 12.5, color: "var(--muted)" }}>
@@ -324,7 +324,7 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
               <span className="grow" style={{ fontWeight: 600 }}>
                 {label}
               </span>
-              <span style={{ fontSize: 20, fontWeight: 700 }}>{t[key].count}</span>
+              <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600 }}>{t[key].count}</span>
             </div>
             {(t[key].items as Json[]).length === 0 ? (
               <div style={{ fontSize: 12.5, color: "var(--muted)", paddingBottom: 8 }}>No bookings here right now.</div>
@@ -563,7 +563,7 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
 
   return (
     <div style={{ padding: `20px ${wide ? 32 : 12}px` }}>
-      <div style={{ fontSize: 26, fontWeight: 600 }}>{`${greet}${first ? `, ${first}` : ""}`}</div>
+      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 26, fontWeight: 600 }}>{`${greet}${first ? `, ${first}` : ""}`}</div>
       <div className="muted">{`${membership.orgName} · ${prettyDate(d.today, true)}`}</div>
       <div style={{ height: 10 }} />
       {(d.alerts as Json[]).map((a, i) => (

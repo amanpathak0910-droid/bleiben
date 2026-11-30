@@ -93,7 +93,7 @@ export function SettingsScreen({ api, membership, initialTab = 0 }: { api: ApiCl
   return (
     <div className="col" style={{ height: "100%", padding: `18px ${wide ? 32 : 12}px 0` }}>
       <div className="row">
-        <span className="grow" style={{ fontSize: 24, fontWeight: 600 }}>
+        <span className="grow" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>
           Settings
         </span>
         <Button kind="text" icon="person" onClick={() => router.push("/account")}>
@@ -222,7 +222,7 @@ function TimePicker({ initial, close }: { initial: string; close: (v?: string) =
         Select time
       </div>
       <div className="dialog-body">
-        <input type="time" value={v} onChange={(e) => setV(e.target.value)} style={{ fontSize: 28, padding: 8, border: "1px solid var(--border)", borderRadius: 10, width: "100%" }} />
+        <input type="time" value={v} onChange={(e) => setV(e.target.value)} style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 28, padding: 8, border: "1px solid var(--border)", borderRadius: 10, width: "100%", fontWeight: 500 }} />
       </div>
       <div className="dialog-actions">
         <Button kind="text" onClick={() => close()}>

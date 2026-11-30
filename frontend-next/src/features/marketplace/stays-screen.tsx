@@ -155,13 +155,13 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   const whereField = (
     <div style={{ position: "relative", flex: 4, minWidth: 0 }}>
       <div className="col" style={{ padding: narrow ? "4px 10px" : "6px 0 6px 22px" }}>
-        <label htmlFor="stays-where" style={{ fontSize: 11.5, fontWeight: 700 }}>
+        <label htmlFor="stays-where" style={whereFocus || where ? { fontSize: 12, color: "var(--forest)" } : { fontSize: 15, color: "var(--muted)", position: "absolute", top: narrow ? 14 : 18, pointerEvents: "none" }}>
           Where
         </label>
         <input
           id="stays-where"
           value={where}
-          placeholder="Search destination or property"
+          placeholder={whereFocus ? "Search destination or property" : ""}
           autoComplete="off"
           onFocus={() => setWhereFocus(true)}
           onBlur={() => setTimeout(() => setWhereFocus(false), 150)}
@@ -302,6 +302,10 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
     </div>
   );
 
+  // SliverGridDelegateWithMaxCrossAxisExtent(330, spacing 18): as many columns as needed to keep cards ≤ 330 px.
+  const listWidth = width - (wide && showMap ? width * 0.36 : 0) - pad * 2;
+  const gridCols = Math.max(1, Math.ceil((listWidth + 18) / (330 + 18)));
+
   const pinned = items.filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
 
   return (
@@ -369,7 +373,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
               </Button>
             </div>
           ) : (
-            <div style={{ padding: `0 ${pad}px`, display: "grid", gap: "22px 18px", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 250px), 1fr))" }}>
+            <div style={{ padding: `0 ${pad}px`, display: "grid", gap: "22px 18px", gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
               {items.map((s) => (
                 <StayCard key={s.slug} stay={s} dated={dates != null} onOpen={() => open(s)} />
               ))}

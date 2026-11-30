@@ -205,7 +205,7 @@ export function DialogTitle({ children, onClose, style }: { children: ReactNode;
       <div className="grow">{children}</div>
       {onClose ? (
         <button className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
-          <span className="ms" style={{ fontSize: 22 }}>
+          <span className="ms" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 500 }}>
             close
           </span>
         </button>

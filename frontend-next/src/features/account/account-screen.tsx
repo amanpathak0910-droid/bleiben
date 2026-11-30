@@ -127,7 +127,7 @@ function StatusBadge({ verified }: { verified: boolean }) {
   return <span style={{ padding: "4px 12px", borderRadius: 999, background: verified ? "var(--success)" : "var(--danger)", color: "#fff", fontSize: 13, fontWeight: 500 }}>{verified ? "Verified" : "Pending"}</span>;
 }
 
-const Heading = ({ children }: { children: ReactNode }) => <div style={{ fontSize: 21, fontWeight: 600 }}>{children}</div>;
+const Heading = ({ children }: { children: ReactNode }) => <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 21, fontWeight: 600 }}>{children}</div>;
 
 const TEXT_KEYS = ["first_name", "last_name", "preferred_name", "date_of_birth", "address1", "address2", "city", "pincode", "profession", "hobbies", "pet_name", "languages", "school", "about"];
 const INDIAN_STATES = [
@@ -277,7 +277,7 @@ function PersonalInfo({ auth, saving, setSaving }: { auth: AuthController; savin
           <Heading>Personal Info</Heading>
         </div>
         <div style={{ position: "relative", width: 84, height: 92 }}>
-          <span className="avatar" style={{ width: 80, height: 80, background: "var(--ink)", fontSize: 32, fontWeight: 500, margin: "0 2px" }}>
+          <span className="avatar" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", width: 80, height: 80, background: "var(--ink)", fontSize: 32, fontWeight: 500, margin: "0 2px" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {user.avatarUrl ? <img src={mediaUrl(user.avatarUrl)} alt="" /> : (initial ?? "")}
           </span>

@@ -112,6 +112,10 @@ export interface FieldProps {
   id?: string;
   name?: string;
   showCounter?: boolean;
+  /** Field fill colour (InputDecoration.fillColor), e.g. var(--mist). */
+  fill?: string;
+  /** No outline until focused (filled field with BorderSide.none). */
+  borderless?: boolean;
 }
 
 /** Outlined text field with a floating label (Material TextFormField). */
@@ -137,7 +141,7 @@ export function TextField(p: FieldProps) {
   };
   const floated = !!p.placeholder || !!p.prefixText;
   return (
-    <div className={`field${p.error ? " error" : ""}${p.disabled ? " disabled" : ""}${p.label ? "" : " no-label"}${p.dense ? " dense" : ""}`} style={p.style}>
+    <div className={`field${p.error ? " error" : ""}${p.disabled ? " disabled" : ""}${p.label ? "" : " no-label"}${p.dense ? " dense" : ""}${p.borderless ? " borderless" : ""}`} style={{ ...(p.fill ? ({ "--field-fill": p.fill } as CSSProperties) : {}), ...p.style }}>
       <div className={`field-box${p.prefix ? " has-prefix" : ""}${floated ? " floated" : ""}`}>
         {p.prefix ? <span className="field-prefix">{p.prefix}</span> : null}
         {p.prefixText ? <span className="field-prefix-text">{p.prefixText}</span> : null}
@@ -182,7 +186,11 @@ export function SelectField<T extends string | number>({
   dense,
   style,
   placeholder,
+  fill,
+  borderless,
 }: {
+  fill?: string;
+  borderless?: boolean;
   label?: string;
   value: T | null | undefined;
   options: { value: T; label: string }[];
@@ -197,8 +205,8 @@ export function SelectField<T extends string | number>({
   const id = useId();
   const idx = options.findIndex((o) => o.value === value);
   return (
-    <div className={`field${error ? " error" : ""}${disabled ? " disabled" : ""}${label ? "" : " no-label"}${dense ? " dense" : ""}`} style={style}>
-      <div className="field-box">
+    <div className={`field${error ? " error" : ""}${disabled ? " disabled" : ""}${label ? "" : " no-label"}${dense ? " dense" : ""}${borderless ? " borderless" : ""}`} style={{ ...(fill ? ({ "--field-fill": fill } as CSSProperties) : {}), ...style }}>
+      <div className={`field-box${idx >= 0 ? " floated" : ""}`}>
         <select id={id} value={idx < 0 ? "" : String(idx)} disabled={disabled} onChange={(e) => onChange(options[Number(e.target.value)].value)}>
           {idx < 0 ? (
             <option value="" disabled>
