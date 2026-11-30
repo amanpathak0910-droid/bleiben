@@ -187,7 +187,7 @@ function CreateBookingDialog({ api, roomId: initialRoom, checkIn, checkOut, clos
               options={catalog.flatMap((p) => p.rooms.map((r) => ({ value: r.id, label: `${p.title} · ${r.name}` })))}
               onChange={(v) => setRoomId(v)}
             />
-            <Button kind="outline" icon="date_range" onClick={pickDates} style={{ justifyContent: "flex-start" }}>
+            <Button kind="outline" icon="date_range" onClick={pickDates}>
               {`${prettyDate(ymd(inD), true)} → ${prettyDate(ymd(outD), true)} · ${daysBetween(inD, outD)} night(s)`}
             </Button>
             <div className="wrap" style={{ gap: 12 }}>
@@ -508,7 +508,7 @@ function EditDialog({ b, close }: { b: Booking; close: (v?: Record<string, Json>
             kind="outline"
             icon="date_range"
             block
-            style={{ minHeight: 44, justifyContent: "flex-start" }}
+            style={{ minHeight: 44 }}
             onClick={async () => {
               const now = new Date();
               const r = await pickDateRange(app, {

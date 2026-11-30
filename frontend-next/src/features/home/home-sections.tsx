@@ -212,7 +212,7 @@ export function BeforeAfterSection() {
       <div style={{ height: 18 }} />
       {wins.map(([v, l]) => (
         <div key={l} className="row" style={{ marginBottom: 10, padding: "14px 18px", background: "#fff", borderRadius: 16 }}>
-          <span className="display" style={{ width: 92, fontSize: 26, fontWeight: 600, color: "var(--forest)", flexShrink: 0 }}>
+          <span className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", width: 92, fontSize: 26, fontWeight: 600, color: "var(--forest)", flexShrink: 0 }}>
             {v}
           </span>
           <span style={body(14.5, "var(--ink)")}>{l}</span>
@@ -339,7 +339,7 @@ export function ReachSection() {
         <span className="grow" style={title(16)}>
           {label}
         </span>
-        <span className="display" style={{ fontSize: 26, fontWeight: 600, color }}>{`${Math.round(value * 100)}%`}</span>
+        <span className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 26, fontWeight: 600, color }}>{`${Math.round(value * 100)}%`}</span>
       </div>
       <div style={body(13.5)}>{sub}</div>
       <div style={{ height: 14, background: "var(--mist)", borderRadius: 999, marginTop: 10, overflow: "hidden" }}>
@@ -382,7 +382,7 @@ function PlanCard({ range, name, description, features, stats, activity, highlig
         <div className="row">
           {stats.map(([v, l]) => (
             <div key={l} className="grow">
-              <div className="display" style={{ fontSize: 24, fontWeight: 600, color: "var(--forest)" }}>
+              <div className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600, color: "var(--forest)" }}>
                 {v}
               </div>
               <div style={body(12.5)}>{l}</div>
@@ -465,7 +465,7 @@ export function PricingSection({ id, onStart, onTalk }: { id: string; onStart: (
         <button className="icon-btn outlined" title="Fewer listings" disabled={listings <= 1} onClick={() => setListings(listings - 1)}>
           <Icon name="remove" />
         </button>
-        <span className="display" style={{ width: 72, textAlign: "center", fontSize: 30, fontWeight: 600 }}>
+        <span className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", width: 72, textAlign: "center", fontSize: 30, fontWeight: 600 }}>
           {listings === MAX_LISTINGS ? `${MAX_LISTINGS}+` : listings}
         </span>
         <button className="icon-btn outlined" title="More listings" disabled={listings >= MAX_LISTINGS} onClick={() => setListings(listings + 1)}>
@@ -496,7 +496,7 @@ export function PricingSection({ id, onStart, onTalk }: { id: string; onStart: (
     <div style={{ padding: 28, background: "var(--night)", borderRadius: 22 }}>
       <div style={body(15.5, "rgba(255,255,255,.7)")}>You pay</div>
       <div className="row" style={{ alignItems: "flex-end", marginTop: 6 }}>
-        <span className="display" style={{ fontSize: 46, fontWeight: 600, color: "#fff" }}>
+        <span className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.05em", fontSize: 46, fontWeight: 600, color: "#fff" }}>
           {money(total)}
         </span>
         <span style={{ paddingBottom: 10, paddingLeft: 6, ...body(15.5, "rgba(255,255,255,.7)") }}>{annual ? "/year" : "/month"}</span>
@@ -549,7 +549,7 @@ export function SupportSection({ onTalk }: { onTalk: () => void }) {
         {stats.map(([icon, v, l]) => (
           <SurfaceCard key={v} elevated={false} padding={20}>
             <IconBadge icon={icon} color="var(--clay)" size={38} />
-            <div className="display" style={{ marginTop: 14, fontSize: 26, fontWeight: 600, color: "var(--forest)" }}>
+            <div className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", marginTop: 14, fontSize: 26, fontWeight: 600, color: "var(--forest)" }}>
               {v}
             </div>
             <div style={body(13.5)}>{l}</div>
@@ -604,7 +604,7 @@ export function EverythingSection({ onStart }: { onStart: () => void }) {
     <div style={{ padding: 18, background: "#fff", borderRadius: 16, width: "100%" }}>
       <div style={body(13)}>Net profit · October</div>
       <div className="row" style={{ marginTop: 4, gap: 10 }}>
-        <span className="display" style={{ fontSize: 30, fontWeight: 600, color: "var(--forest)" }}>
+        <span className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 30, fontWeight: 600, color: "var(--forest)" }}>
           ₹68K
         </span>
         <span style={{ padding: "3px 8px", borderRadius: 999, background: "rgba(78,138,79,.1)", fontSize: 12.5, color: "var(--success)", fontWeight: 600 }}>↑ 18%</span>

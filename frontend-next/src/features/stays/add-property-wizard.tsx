@@ -523,7 +523,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     </div>
   );
 
-  const h1 = (t: string) => <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.6, textAlign: "center", color: "var(--ink)" }}>{t}</div>;
+  const h1 = (t: string) => <div style={{ fontFamily: "var(--font-display)", fontSize: 34, fontWeight: 600, letterSpacing: -0.6, textAlign: "center", color: "var(--ink)" }}>{t}</div>;
   const sub = (t: string, max = 720) => <div style={{ fontSize: 15, color: "var(--muted)", lineHeight: 1.5, textAlign: "center", maxWidth: max, margin: "12px auto 0" }}>{t}</div>;
   const label = (t: string) => <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8, color: "var(--ink)" }}>{t}</div>;
   const input = (value: string, onChange: (v: string) => void, hint: string, o: { prefix?: string; multiline?: number; filter?: (n: string, o: string) => string; error?: string | null; inputMode?: "numeric" | "tel" } = {}) => (
@@ -605,7 +605,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
           <div className="grow" style={{ overflowY: "auto", padding: "40px 24px 60px" }}>
             <div className="col" style={{ maxWidth: 1040, margin: "0 auto", alignItems: "center" }}>
-              <div style={{ fontSize: 38, fontWeight: 800, letterSpacing: -0.8, textAlign: "center" }}>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 38, fontWeight: 600, letterSpacing: -0.8, textAlign: "center" }}>
                 Set up your property on <span style={{ color: "var(--terra)" }}>Bleiben</span>
               </div>
               {sub("Bleiben brings your direct bookings, Airbnb, Booking.com and other channels together in one calm place.")}
@@ -977,13 +977,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {sub("You can adjust seasonal rates and weekend surcharges anytime in your calendar.")}
           <div className="center" style={{ marginTop: 40 }}>
             <div className="row" style={{ padding: "24px 32px", background: "#fff", border: "1px solid var(--border)", borderRadius: 20, gap: 8 }}>
-              <span style={{ fontSize: 42, fontWeight: 800 }}>₹</span>
+              <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.05em", fontSize: 42, fontWeight: 600 }}>₹</span>
               <input
                 value={s.price}
                 placeholder="6500"
                 inputMode="numeric"
                 onChange={(e) => set({ price: e.target.value.replace(/\D/g, "").slice(0, 7) })}
-                style={{ width: 200, border: "none", outline: "none", fontSize: 42, fontWeight: 800, textAlign: "center" }}
+                style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.05em", width: 200, border: "none", outline: "none", fontSize: 42, fontWeight: 600, textAlign: "center" }}
               />
               <span style={{ fontSize: 16, color: "var(--muted)", fontWeight: 600 }}>/ night</span>
             </div>
@@ -1084,7 +1084,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
             <Icon name="clock_loader_40" size={14} color="var(--muted)" />
             <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>Pending</span>
           </span>
-          <div style={{ fontSize: 30, fontWeight: 800, marginTop: 16 }}>Verify your identity</div>
+          <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 30, fontWeight: 600, marginTop: 16 }}>Verify your identity</div>
           <div style={{ fontSize: 15, color: "var(--muted)", marginTop: 8, lineHeight: 1.5 }}>A quick, one-time check that keeps Bleiben safe for hosts and guests. It only takes about 1 minute.</div>
           <div style={{ marginTop: 28, padding: 24, background: "#fff", border: "1px solid var(--border)", borderRadius: 16 }}>
             <div className="row" style={{ gap: 14, alignItems: "flex-start" }}>
@@ -1143,13 +1143,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
                 <span style={{ fontSize: 13, fontWeight: 700, color: CORAL }}>{`${s.propertyType} • ${s.accommodationType === "entireHouse" ? "Entire Place" : "Private Room"}`}</span>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>★ New (0 reviews)</span>
               </div>
-              <div style={{ fontSize: 22, fontWeight: 800, marginTop: 8 }}>{s.title.trim() ? s.title.trim() : "Untitled Listing"}</div>
+              <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, marginTop: 8 }}>{s.title.trim() ? s.title.trim() : "Untitled Listing"}</div>
               <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 6 }}>{s.location.trim() ? `📍 ${s.location.trim()}` : "📍 Location not specified"}</div>
               <div style={{ fontSize: 14, marginTop: 10 }}>{`${s.guests} guests • ${s.bedrooms} bedrooms • ${s.beds} beds • ${s.bathrooms} baths`}</div>
               <hr className="divider" style={{ margin: "16px 0" }} />
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <div>
-                  <div style={{ fontSize: 24, fontWeight: 800 }}>{`₹${price.toFixed(0)}`}</div>
+                  <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>{`₹${price.toFixed(0)}`}</div>
                   <div style={{ fontSize: 12.5, color: "var(--muted)" }}>per night (excl. taxes)</div>
                 </div>
                 <span style={{ padding: "8px 16px", background: "var(--success-soft)", borderRadius: 999, color: "var(--success)", fontWeight: 700, fontSize: 13 }}>Ready to Activate</span>
@@ -1167,7 +1167,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           <span className="center" style={{ width: 76, height: 76, borderRadius: 38, background: "var(--success-soft)" }}>
             <Icon name="rocket_launch" size={38} color="var(--success)" />
           </span>
-          <div style={{ fontSize: 34, fontWeight: 800, marginTop: 20 }}>You&apos;re almost done!</div>
+          <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 34, fontWeight: 600, marginTop: 20 }}>You&apos;re almost done!</div>
           {sub("Your listing is complete. Publish now to start receiving direct bookings and sync your OTAs.")}
           <div style={{ marginTop: 32, padding: 24, background: "#fff", border: "1px solid var(--border)", borderRadius: 16, textAlign: "left", alignSelf: "stretch" }}>
             <div className="row" style={{ gap: 10 }}>

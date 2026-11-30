@@ -422,7 +422,7 @@ export function ExpensesScreen({ api, membership, openAddOnStart = false, onAddC
     <div style={{ padding: `20px ${wide ? 32 : 12}px` }}>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <div className="grow">
-          <div style={{ fontSize: 24, fontWeight: 600 }}>Expenses</div>
+          <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>Expenses</div>
           {d ? (
             <div id="expenses-total" className="muted">
               {`${d.total} entr${d.total === 1 ? "y" : "ies"} · ${money(Number(d.sum))}`}

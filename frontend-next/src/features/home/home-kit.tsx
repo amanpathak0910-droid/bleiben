@@ -41,9 +41,9 @@ export function AccentHeadline({ lead, accent, trail = "", size = 44, align = "l
   const { medium } = useHomeLayout();
   const fs = size * (medium ? 1 : 0.66);
   return (
-    <h2 className="display" style={{ fontSize: fs, fontWeight: 500, lineHeight: 1.1, color: dark ? "#fff" : "var(--ink)", textAlign: align, letterSpacing: "-0.02em" }}>
+    <h2 className="display" style={{ fontSize: fs, fontWeight: 500, lineHeight: 1.1, color: dark ? "#fff" : "var(--ink)", textAlign: align, letterSpacing: fs >= 40 ? "-0.05em" : "-0.035em" }}>
       {lead}
-      <span className="serif-italic" style={{ color: accentColor, fontWeight: 500, fontSize: fs * 1.05, letterSpacing: 0 }}>
+      <span className="serif-italic" style={{ color: accentColor, fontWeight: 500, fontSize: fs * 1.08, letterSpacing: "-0.03em" }}>
         {accent}
       </span>
       {trail}
@@ -119,7 +119,7 @@ export function MinWidthScroll({ minWidth, children }: { minWidth: number; child
 }
 
 export const body = (size = 15.5, color = "var(--muted)", lh = 1.55): CSSProperties => ({ fontSize: size, color, lineHeight: lh });
-export const title = (size = 18, color = "var(--ink)"): CSSProperties => ({ fontSize: size, fontWeight: 600, color, lineHeight: 1.3 });
+export const title = (size = 18, color = "var(--ink)"): CSSProperties => ({ fontSize: size, fontWeight: 600, color, lineHeight: 1.3, ...(size >= 20 ? { fontFamily: "var(--font-display)", letterSpacing: "-0.035em" } : {}) });
 
 // ── Offer countdown ──
 
@@ -237,7 +237,7 @@ function DemoDialog({ close }: { close: (r?: DemoRequest) => void }) {
         <span className="center" style={{ width: 60, height: 60, borderRadius: 30, background: "rgba(46,139,87,.1)" }}>
           <Icon name="check" size={34} color="var(--success)" />
         </span>
-        <div className="display" style={{ fontSize: 26, fontWeight: 600, marginTop: 16 }}>
+        <div className="display" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 26, fontWeight: 600, marginTop: 16 }}>
           Request received
         </div>
         <div style={{ color: "var(--muted)", lineHeight: 1.5, marginTop: 8 }}>
@@ -249,15 +249,15 @@ function DemoDialog({ close }: { close: (r?: DemoRequest) => void }) {
     );
   return (
     <div className="col" style={{ padding: 28 }}>
-      <DialogTitle onClose={() => close()} style={{ padding: 0, fontSize: 26 }}>
+      <DialogTitle onClose={() => close()} style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", padding: 0, fontSize: 26, fontWeight: 500 }}>
         Book a demo
       </DialogTitle>
       <div style={{ color: "var(--muted)" }}>A 30-minute walkthrough with our team, tailored to your properties.</div>
       <div style={{ height: 22 }} />
       <div className="col" style={{ gap: 12 }}>
-        <TextField label="Your name" value={name} onChange={setName} error={submitted ? nameErr : null} />
-        <TextField label="Email or phone number" value={contact} onChange={setContact} type="email" error={submitted ? contactErr : null} />
-        <SelectField label="How many properties?" value={size} options={SIZES.map((s) => ({ value: s, label: s }))} onChange={setSize} error={submitted ? sizeErr : null} />
+        <TextField fill="var(--mist)" label="Your name" value={name} onChange={setName} error={submitted ? nameErr : null} />
+        <TextField fill="var(--mist)" label="Email or phone number" value={contact} onChange={setContact} type="email" error={submitted ? contactErr : null} />
+        <SelectField fill="var(--mist)" label="How many properties?" value={size} options={SIZES.map((s) => ({ value: s, label: s }))} onChange={setSize} error={submitted ? sizeErr : null} />
       </div>
       <div style={{ fontWeight: 600, marginTop: 18 }}>Preferred time (IST)</div>
       <button
@@ -291,7 +291,7 @@ export function showChannelsDialog(app: App) {
   return app.openDialog<void>(
     (close) => (
       <div style={{ padding: 28 }}>
-        <DialogTitle onClose={() => close()} style={{ padding: 0, fontSize: 24 }}>
+        <DialogTitle onClose={() => close()} style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", padding: 0, fontSize: 24, fontWeight: 500 }}>
           Supported channels
         </DialogTitle>
         <div className="wrap" style={{ gap: 8, marginTop: 16 }}>

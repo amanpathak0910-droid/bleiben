@@ -337,7 +337,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
   const section = (t: string, children: ReactNode, id?: string) => (
     <div id={id}>
       <hr className="divider" style={{ margin: "20px 0" }} />
-      <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 10 }}>{t}</div>
+      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600, marginBottom: 10 }}>{t}</div>
       {children}
     </div>
   );
@@ -674,7 +674,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
       <div className="col">
         <div>
           {q == null ? <span className="muted">From </span> : null}
-          <span style={{ fontSize: 24, fontWeight: 700 }}>{money(Math.round(perNight))}</span>
+          <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>{money(Math.round(perNight))}</span>
           <span className="muted"> / night</span>
         </div>
         <div className="row" style={{ gap: 8, marginTop: 14 }}>
@@ -720,7 +720,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
       <div className="col" style={{ gap: 10 }}>
         <div className="row">
           <IconButton icon="arrow_back" title="Back" onClick={() => setStep("browse")} />
-          <span style={{ fontSize: 20, fontWeight: 700 }}>Your details</span>
+          <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600 }}>Your details</span>
         </div>
         <div className="muted">{`${room?.name} · ${prettyDate(ymd(dates!.start))} → ${prettyDate(ymd(dates!.end), true)} · ${money(Number(q.total))}`}</div>
         <TextField id="guest-name" label="Full name" placeholder="Letters only" value={name} onChange={setName} filter={filters.name} onBlur={() => setTouched((t) => ({ ...t, name: true }))} error={show("name") || name ? nameErr : null} />
@@ -744,7 +744,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
     const failed = payMessage != null;
     return (
       <div className="col">
-        <div style={{ fontSize: 20, fontWeight: 700 }}>Complete your payment</div>
+        <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600 }}>Complete your payment</div>
         <div className="muted" style={{ marginTop: 6 }}>{`Booking ${b.code} · ${b.room} · ${prettyDate(b.check_in)} → ${prettyDate(b.check_out, true)}`}</div>
         <div id="hold-timer" style={{ marginTop: 12, padding: 12, borderRadius: 10, background: expired ? "var(--danger-soft)" : "var(--warning-soft)", fontWeight: 600, color: expired ? "var(--danger)" : "var(--warning-ink)" }}>
           {expired ? "Your hold has expired. Start again to check the dates." : `Room held for you: ${mm}:${ss} left`}
@@ -783,7 +783,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
         <div className="center">
           <Icon name={confirmed ? "check_circle" : "mark_email_read"} fill={confirmed} color="var(--forest)" size={44} />
         </div>
-        <div id="booking-done" style={{ marginTop: 8, textAlign: "center", fontSize: 22, fontWeight: 700 }}>
+        <div id="booking-done" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", marginTop: 8, textAlign: "center", fontSize: 22, fontWeight: 600 }}>
           {confirmed ? "Booking confirmed!" : b.status === "inquiry" ? "Request sent" : "Payment received"}
         </div>
         <div style={{ marginTop: 6, textAlign: "center" }}>

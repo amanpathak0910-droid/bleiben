@@ -200,7 +200,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
                   <span style={{ position: "relative", display: "inline-flex" }}>
                     <Icon name={s.icon} size={20} color={color} />
                     {badge > 0 ? (
-                      <span className="badge" style={{ position: "absolute", top: -6, right: -10, fontSize: 10, height: 16, minWidth: 16 }}>
+                      <span className="badge" style={{ position: "absolute", top: -7, right: -7, fontSize: 10, height: 16, minWidth: 16, padding: "0 4px" }}>
                         {badge}
                       </span>
                     ) : null}
@@ -273,7 +273,7 @@ function ComingNext({ section }: { section: HostSection }) {
     <div className="center" style={{ height: "100%" }}>
       <div className="col" style={{ maxWidth: 520, padding: 24, alignItems: "center" }}>
         <Icon name={section.icon} size={40} color="var(--forest)" />
-        <div style={{ fontSize: 22, fontWeight: 600, marginTop: 12 }}>{section.label}</div>
+        <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, marginTop: 12 }}>{section.label}</div>
         <div className="muted" style={{ marginTop: 6 }}>
           Coming next in this release
         </div>
