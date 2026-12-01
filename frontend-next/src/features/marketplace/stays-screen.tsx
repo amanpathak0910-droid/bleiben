@@ -453,13 +453,13 @@ function StayCard({ stay: s, dated, onOpen }: { stay: Json; dated: boolean; onOp
     </button>
   );
   return (
-    <div id={`stay-${s.slug}`} onClick={onOpen} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} style={{ cursor: "pointer", borderRadius: 16 }}>
+    <div id={`stay-${s.slug}`} className="stay-card" onClick={onOpen} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} style={{ cursor: "pointer", borderRadius: 16 }}>
       <div style={{ position: "relative", aspectRatio: "1.12", borderRadius: 16, overflow: "hidden", background: "var(--sage)" }} className="center">
         {photos.length === 0 ? (
           <Icon name="home_work" size={40} color="var(--forest)" />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={mediaUrl(photos[i])} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={mediaUrl(photos[i])} alt="" className="stay-photo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
         )}
         {s.instant_booking === true ? (
           <span className="row" style={{ position: "absolute", top: 10, left: 10, padding: "4px 9px", background: "#fff", borderRadius: 20, gap: 2 }}>
@@ -481,7 +481,7 @@ function StayCard({ stay: s, dated, onOpen }: { stay: Json; dated: boolean; onOp
           </div>
         ) : null}
       </div>
-      <div className="ellipsis" style={{ marginTop: 8, fontWeight: 700, fontSize: 15 }}>{`${s.title}`}</div>
+      <div className="ellipsis stay-title" style={{ marginTop: 8, fontWeight: 700, fontSize: 15 }}>{`${s.title}`}</div>
       <div className="ellipsis" style={{ color: "var(--muted)", fontSize: 13 }}>{`${s.location}`}</div>
       <div style={{ color: "var(--muted)", fontSize: 13 }}>{facts}</div>
       <div style={{ marginTop: 4 }}>

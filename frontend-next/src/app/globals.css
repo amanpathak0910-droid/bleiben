@@ -868,3 +868,176 @@ details.expansion > summary::-webkit-details-marker {
 .leaflet-container {
   font-family: var(--font-sans);
 }
+
+/* ── Interaction feedback (hover / press / keyboard focus) ── */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.field-box input:focus-visible,
+.field-box select:focus-visible,
+.field-box textarea:focus-visible {
+  outline: none;
+}
+button,
+.btn,
+.pill-btn,
+.chip,
+.icon-btn,
+.list-tile,
+.menu-item,
+.tab,
+.nav-link,
+.hover-tile,
+.hover-promo,
+.hover-lift {
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, transform 0.18s ease, filter 0.18s ease;
+}
+.btn:active:not(:disabled),
+.pill-btn:active,
+.icon-btn:active:not(:disabled),
+.chip.choice:active {
+  transform: scale(0.97);
+}
+.btn:not(.text):not(.outline):hover:not(:disabled) {
+  box-shadow: 0 6px 16px rgba(27, 68, 53, 0.22);
+  transform: translateY(-1px);
+}
+.btn.outline:hover:not(:disabled) {
+  border-color: var(--forest);
+  color: var(--forest);
+}
+.pill-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(27, 68, 53, 0.18);
+}
+.icon-btn:hover:not(:disabled) {
+  color: var(--forest);
+}
+.tab:hover:not(.active) {
+  color: var(--ink);
+  background: rgba(27, 68, 53, 0.05);
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.nav-link:hover,
+.nav-link.active {
+  background: var(--mist);
+  color: var(--forest);
+}
+.nav-link .nav-caret {
+  transition: transform 0.2s ease;
+}
+.nav-link.active .nav-caret {
+  transform: rotate(180deg);
+}
+.nav-panel {
+  animation: menu-in 0.16s ease-out;
+  transform-origin: top left;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+.menu {
+  animation: menu-in 0.14s ease-out;
+}
+.hover-tile {
+  background: transparent;
+}
+.hover-tile:hover {
+  background: var(--mist);
+}
+.hover-tile:hover .ms {
+  transform: scale(1.08);
+}
+.hover-tile .ms {
+  transition: transform 0.18s ease;
+}
+.hover-promo:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+.hover-lift:hover,
+button.card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(32, 60, 49, 0.1);
+  border-color: var(--border-strong);
+}
+.host-nav {
+  border-radius: 10px 10px 0 0;
+}
+.host-nav:hover {
+  color: var(--forest) !important;
+  background: rgba(27, 68, 53, 0.05) !important;
+}
+.host-nav:hover .ms {
+  color: var(--forest) !important;
+}
+.stay-card .stay-photo {
+  transition: transform 0.4s ease;
+}
+.stay-card:hover .stay-photo {
+  transform: scale(1.04);
+}
+.stay-card:hover .stay-title {
+  text-decoration: underline;
+}
+details.expansion > summary {
+  transition: background-color 0.18s ease;
+  border-radius: 10px;
+}
+details.expansion > summary:hover {
+  background: rgba(27, 68, 53, 0.04);
+}
+details.expansion > summary .ms {
+  transition: transform 0.2s ease;
+}
+details.expansion[open] > summary .ms:last-child {
+  transform: rotate(180deg);
+}
+.overlay {
+  backdrop-filter: blur(1.5px);
+}
+.dialog,
+.side-sheet {
+  animation-duration: 0.22s;
+}
+.dialog {
+  animation: dialog-in 0.18s ease-out;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
