@@ -134,7 +134,7 @@ export function HomeScreen() {
     <div className="col" style={{ height: "100vh", background: "var(--paper)" }}>
       {showOffer ? <OfferBar onClaim={() => scrollTo("pricing")} onDismiss={() => setOfferDismissed(true)} /> : null}
       <HomeNavBar onLink={handleLink} onLogin={onLogin} onSignUp={start} onAccount={openAccount} initial={initial} onMenu={() => setDrawer(true)} onLogo={toTop} />
-      <div ref={scroller} className="grow" style={{ overflowY: "auto" }} onScroll={(e) => setShowBackToTop(e.currentTarget.scrollTop > 900)}>
+      <div ref={scroller} className="grow" style={{ overflowY: "auto", overflowX: "hidden" }} onScroll={(e) => setShowBackToTop(e.currentTarget.scrollTop > 900)}>
         <HeroSection onStart={start} onTalk={bookDemo} onSeePricing={() => scrollTo("pricing")} onAllChannels={() => showChannelsDialog(app)} />
         <FeatureTilesSection id="anchor-features" />
         <CalendarSection id="anchor-calendar" onExplore={bookDemo} />
