@@ -1,6 +1,6 @@
 "use client";
 
-import React, { ReactNode, useEffect, useRef, useState } from "react";
+import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
 import { AccountMenuButton, BleibenWordmark, showAccountSheet } from "@/components/brand";
@@ -180,7 +180,7 @@ export function HomeScreen() {
 
 function MenuTile({ entry, onTap }: { entry: MenuEntry; onTap: () => void }) {
   return (
-    <button onClick={onTap} className="row" style={{ alignItems: "flex-start", gap: 12, padding: 10, borderRadius: 14, background: "none", border: "none", textAlign: "left", cursor: "pointer", width: "100%", color: "inherit" }}>
+    <button onClick={onTap} className="row hover-tile" style={{ alignItems: "flex-start", gap: 12, padding: 10, borderRadius: 14, border: "none", textAlign: "left", cursor: "pointer", width: "100%", color: "inherit" }}>
       <IconBadge icon={entry.icon} size={36} />
       <span className="grow">
         <span className="row" style={{ gap: 6 }}>
@@ -197,7 +197,7 @@ const MenuHeading = ({ text }: { text: string }) => <div style={{ padding: "0 10
 
 function PromoCard({ eyebrow, title, body, action, onTap }: { eyebrow: string; title: string; body: string; action: string; onTap: () => void }) {
   return (
-    <button onClick={onTap} className="col" style={{ padding: 20, borderRadius: 16, background: "var(--night)", border: "none", textAlign: "left", cursor: "pointer", height: "100%", alignItems: "flex-start" }}>
+    <button onClick={onTap} className="col hover-promo" style={{ padding: 20, borderRadius: 16, background: "var(--night)", border: "none", textAlign: "left", cursor: "pointer", height: "100%", alignItems: "flex-start" }}>
       <span style={{ fontSize: 11, letterSpacing: 1.3, fontWeight: 600, color: "#F2B28E" }}>{eyebrow.toUpperCase()}</span>
       <span style={{ marginTop: 10, fontSize: 18, fontWeight: 600, color: "#fff", lineHeight: 1.25 }}>{title}</span>
       <span style={{ marginTop: 8, fontSize: 13, color: "rgba(255,255,255,.7)", lineHeight: 1.4 }}>{body}</span>
@@ -208,21 +208,42 @@ function PromoCard({ eyebrow, title, body, action, onTap }: { eyebrow: string; t
 
 function Dropdown({ label, open, setOpen, children }: { label: string; open: boolean; setOpen: (o: boolean) => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
   }, [open, setOpen]);
+  // Keep the panel on screen (Flutter's MenuAnchor repositions menus that would overflow).
+  useLayoutEffect(() => {
+    if (!open || !panel.current || !ref.current) return setShift(0);
+    const anchor = ref.current.getBoundingClientRect();
+    const w = panel.current.offsetWidth;
+    let left = 0;
+    if (anchor.left + w > window.innerWidth - 16) left = window.innerWidth - 16 - w - anchor.left;
+    if (anchor.left + left < 16) left = 16 - anchor.left;
+    setShift(left);
+  }, [open]);
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button className="row" onClick={() => setOpen(!open)} style={{ padding: "12px 14px", background: "none", border: "none", cursor: "pointer", fontSize: 15, fontWeight: 500, color: "var(--ink)" }}>
+      <button className={`nav-link row${open ? " active" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         {label}
-        <Icon name={open ? "expand_less" : "expand_more"} size={18} />
+        <Icon name="expand_more" size={18} className="nav-caret" />
       </button>
-      {open ? <div style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, background: "#fff", borderRadius: 20, boxShadow: "0 12px 40px rgba(32,60,49,.25)", zIndex: 200 }}>{children}</div> : null}
+      {open ? (
+        <div ref={panel} className="nav-panel" style={{ position: "absolute", top: "calc(100% + 8px)", left: shift, background: "#fff", borderRadius: 20, boxShadow: "0 12px 40px rgba(32,60,49,.25)", zIndex: 200 }}>
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -235,7 +256,6 @@ function HomeNavBar({ onLink, onLogin, onSignUp, onAccount, onMenu, onLogo, init
     setOpen(null);
     onLink(l);
   };
-  const navText = { fontSize: 15, fontWeight: 500, color: "var(--ink)" } as const;
   return (
     <div style={{ height: 72, padding: `0 ${gutter}px`, background: "rgba(248,247,242,.97)", borderBottom: "1px solid var(--line)", flexShrink: 0, position: "relative", zIndex: 100 }}>
       <div className="row" style={{ maxWidth: HOME_MAX, margin: "0 auto", height: "100%" }}>
@@ -296,7 +316,7 @@ function HomeNavBar({ onLink, onLogin, onSignUp, onAccount, onMenu, onLogo, init
                 ["Reviews", "reviews"],
               ] as [string, HomeAnchor][]
             ).map(([l, a]) => (
-              <button key={l} onClick={() => onLink(anchor(a))} style={{ padding: "12px 14px", background: "none", border: "none", cursor: "pointer", ...navText }}>
+              <button key={l} className="nav-link" onClick={() => onLink(anchor(a))}>
                 {l}
               </button>
             ))}

@@ -748,7 +748,7 @@ export function VideoStoriesSection({ onPlay }: { onPlay: (t: string) => void })
       <div style={{ height: 40 }} />
       <ResponsiveGrid minItemWidth={250} maxColumns={4} spacing={18}>
         {videos.map(([t, who, color]) => (
-          <button key={t} onClick={() => onPlay(t)} style={{ background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: "inherit" }}>
+          <button key={t} className="hover-lift" onClick={() => onPlay(t)} style={{ borderRadius: 20, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: "inherit" }}>
             <div style={{ aspectRatio: "16 / 10", borderRadius: 20, background: `linear-gradient(135deg, ${color}, color-mix(in srgb, ${color} 70%, transparent))`, position: "relative", overflow: "hidden" }}>
               <Icon name="cottage" fill size={120} color="rgba(255,255,255,.08)" style={{ position: "absolute", right: -12, bottom: -16 }} />
               <span aria-label={`Play video: ${t}`} className="center" style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 52, height: 52, borderRadius: 26, background: "#fff" }}>
@@ -826,7 +826,7 @@ export function GuidesSection({ id, onOpen }: { id: string; onOpen: (t: string) 
       <div style={{ height: 28 }} />
       <div className="row" style={{ gap: 16, overflowX: "auto", paddingBottom: 4 }}>
         {guides.map(([tag, t, icon]) => (
-          <button key={t} onClick={() => onOpen(t)} className="col" style={{ width: 290, height: 210, flexShrink: 0, padding: 22, background: "#fff", borderRadius: 20, border: "none", textAlign: "left", cursor: "pointer", color: "inherit" }}>
+          <button key={t} onClick={() => onOpen(t)} className="col hover-lift" style={{ width: 290, height: 210, flexShrink: 0, padding: 22, background: "#fff", borderRadius: 20, border: "none", textAlign: "left", cursor: "pointer", color: "inherit" }}>
             <div className="row" style={{ gap: 10 }}>
               <IconBadge icon={icon} color="var(--clay)" size={36} />
               <span style={{ fontSize: 11.5, letterSpacing: 1.2, fontWeight: 600, color: "var(--clay)" }}>{tag.toUpperCase()}</span>

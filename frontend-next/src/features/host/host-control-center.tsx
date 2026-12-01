@@ -194,7 +194,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
                   key={s.key}
                   title={s.label}
                   onClick={() => setSection(s.key)}
-                  className="row"
+                  className="row host-nav"
                   style={{ gap: 8, padding: "10px 12px", background: "none", border: "none", borderBottom: `2px solid ${sel ? "var(--forest)" : "transparent"}`, cursor: "pointer", color, flexShrink: 0 }}
                 >
                   <span style={{ position: "relative", display: "inline-flex" }}>
