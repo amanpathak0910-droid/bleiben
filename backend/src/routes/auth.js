@@ -1,9 +1,12 @@
+import crypto from "node:crypto";
+
 import { Router } from "express";
 
 import { config } from "../config.js";
 import { otpEmail } from "../messaging.js";
 import { membershipsFor, sessionResponse } from "../session.js";
 import { acceptInvite, provisionOrganization } from "./orgs.js";
+import { adminPasswordMatches, isPlatformAdmin } from "./admin.js";
 import {
   generateOtp,
   hashSecret,
@@ -152,6 +155,7 @@ export function authRouter(db, { mailer, sms }) {
     "/signup/request-otp",
     handle(async (req, res) => {
       const { name, email, phone } = validateSignup(req.body);
+      if (isPlatformAdmin({ email })) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
       if (await db.findUserByEmail(email)) {
         throw new HttpError(409, "An account with this email already exists. Please log in.", { action: "login" });
       }
@@ -212,6 +216,7 @@ export function authRouter(db, { mailer, sms }) {
         if (!user) {
           throw new HttpError(404, "No account found with this phone number. Please sign up.", { action: "signup" });
         }
+        if (isPlatformAdmin(user)) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
         const code = await issueChallenge(db, { channel: "phone", target: phone, purpose: "login" });
         const result = await sms.send({ to: phone, text: `${code} is your Bleiben OTP. It expires in ${minutes} minutes.` });
         return res.status(202).json({ ...otpSentBody(maskPhone(phone), code, result?.delivered), channel: "phone" });
@@ -223,6 +228,7 @@ export function authRouter(db, { mailer, sms }) {
       if (!user) {
         throw new HttpError(404, "No account found with this email. Please sign up.", { action: "signup" });
       }
+      if (isPlatformAdmin(user)) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
       const code = await issueChallenge(db, { channel: "email", target: email, purpose: "login" });
       await sendEmailOtp(email, code, "login");
       return res.status(202).json({ ...otpSentBody(email, code, mailer.configured), channel: "email" });
@@ -241,12 +247,48 @@ export function authRouter(db, { mailer, sms }) {
 
       let user = isPhone ? await db.findDoc("users", { phone: target }) : await db.findUserByEmail(target);
       if (!user) throw new HttpError(404, "No account found. Please sign up.", { action: "signup" });
+      if (user.disabled_at) throw new HttpError(403, "This account is disabled. Contact Bleiben support.");
+      if (isPlatformAdmin(user)) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
       const verifiedField = isPhone ? "phone_verified" : "email_verified";
       if (!user[verifiedField]) {
         user = await db.updateDoc("users", { id: user.id }, { [verifiedField]: true });
       }
       const joined = await ensureOrganization(db, user, req.body?.invite_token);
       return res.json(await sessionResponse(db, user, joined, req));
+    }),
+  );
+
+  // Admin: email + password (no OTP), only for PLATFORM_ADMIN_EMAILS.
+  const adminFails = new Map();
+  router.post(
+    "/admin/login",
+    handle(async (req, res) => {
+      const email = normalizeEmail(req.body?.email);
+      const key = `${req.ip}|${email}`;
+      const now = Date.now();
+      const recent = (adminFails.get(key) ?? []).filter((t) => now - t < 15 * 60000);
+      if (recent.length >= 10) throw new HttpError(429, "Too many attempts. Try again in 15 minutes.");
+      // ADMIN_PASSWORD (plain text) or ADMIN_PASSWORD_HASH (scrypt) from .env.
+      const plain = process.env.ADMIN_PASSWORD;
+      const stored = process.env.ADMIN_PASSWORD_HASH;
+      const given = String(req.body?.password ?? "");
+      const passOk = plain
+        ? given.length === plain.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(plain))
+        : Boolean(stored) && adminPasswordMatches(given, stored);
+      const ok = Boolean(email) && isPlatformAdmin({ email }) && passOk;
+      if (!ok) {
+        adminFails.set(key, [...recent, now]);
+        throw new HttpError(401, "Wrong email or password");
+      }
+      adminFails.delete(key);
+      let user = await db.findUserByEmail(email);
+      if (!user) {
+        user = await db.insertDoc("users", { name: "Bleiben Admin", email, email_verified: true, phone: null, phone_verified: false, created_at: nowIso() });
+      }
+      if (user.disabled_at) throw new HttpError(403, "This account is disabled.");
+      // The superadmin is not a host: no workspace is created for it.
+      const session = await sessionResponse(db, user, {}, req);
+      return res.json({ ...session, user: { ...session.user, is_platform_admin: true } });
     }),
   );
 

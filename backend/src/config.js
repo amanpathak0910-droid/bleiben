@@ -63,6 +63,17 @@ export const config = {
   apiBaseUrl: (process.env.API_BASE_URL || `http://127.0.0.1:${process.env.PORT || 8000}`).replace(/\/+$/, ""),
   // Allow iCal feeds on localhost / private networks (tests and local dev only).
   allowPrivateIcal: process.env.ALLOW_PRIVATE_ICAL === "1",
+
+  // Channex Channel Manager REST API (staging or production).
+  channex: {
+    baseUrl: (process.env.CHANNEX_BASE_URL || "https://staging.channex.io/api/v1").replace(/\/+$/, ""),
+    apiKey: process.env.CHANNEX_API_KEY || "",
+    webhookSecret: process.env.CHANNEX_WEBHOOK_SECRET || "",
+    // Changes are held this long so edits made one after another go out as
+    // one batched call (never longer than ariMaxWaitMs after the first edit).
+    ariDebounceMs: Number(process.env.CHANNEX_ARI_DEBOUNCE_MS || 10_000),
+    ariMaxWaitMs: Number(process.env.CHANNEX_ARI_MAX_WAIT_MS || 30_000),
+  },
 };
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;

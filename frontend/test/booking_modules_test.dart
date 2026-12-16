@@ -54,6 +54,7 @@ class FakeHostApi {
   final requests = <String>[];
   bool notificationsRead = false;
   bool conflictResolved = false;
+  bool requestAccepted = false;
   List<Map<String, dynamic>> channels = [];
   Map<String, dynamic> billing = {
     'status': 'trialing',
@@ -77,6 +78,11 @@ class FakeHostApi {
     'payment_provider': 'test',
   };
   final bodies = <String, Map<String, dynamic>>{};
+  // Channel Manager catalogue (Rooms & rates).
+  final cmPlans = <Map<String, dynamic>>[
+    {'id': 'primary-5', 'is_primary': true, 'title': 'Deluxe - Standard', 'rate_mode': 'manual', 'sell_mode': 'per_room', 'default_rate': 5000, 'meal_type': 'none', 'meal_label': 'Room only', 'advanced': {'min_stay': 1}},
+  ];
+  final cmPolicies = <Map<String, dynamic>>[];
 
   late final client = MockClient((req) async {
     final path = req.url.path;
@@ -372,6 +378,112 @@ class FakeHostApi {
       case ('POST', '/api/billing/checkout/3/verify'):
         billing = {...billing, 'status': 'active', 'plan': 'starter', 'plan_name': 'Starter', 'units': 4, 'interval': 'month', 'current_period_end': _d(30), 'status_ends': _d(30)};
         return json({'status': 'paid', 'invoice_id': 1});
+      case ('GET', '/api/channels/channex/properties'):
+        return json([
+          {'id': 1, 'title': 'Pine Cottage', 'status': 'activated'}
+        ]);
+      case ('GET', '/api/channels/channex/catalog/properties'):
+        return json({
+          'configured': true,
+          'property_types': ['cottage', 'villa'],
+          'properties': [
+            {'id': 1, 'title': 'Pine Cottage', 'status': 'activated', 'currency': 'INR', 'timezone': 'Asia/Kolkata', 'property_type': 'cottage', 'city': 'Lonavala', 'country': 'IN', 'settings': {'min_stay_type': 'both'}, 'photos': 3, 'rooms': 1, 'units': 2, 'connected': true}
+          ],
+        });
+      case ('PUT', '/api/channels/channex/catalog/properties/1'):
+        return json({'property': body, 'pushed': true});
+      case ('GET', '/api/channels/channex/catalog/room-types'):
+        return json({
+          'property': {'id': 1, 'title': 'Pine Cottage', 'currency': 'INR', 'connected': true, 'full_sync_at': null},
+          'rooms': [
+            {'id': 5, 'title': 'Deluxe', 'room_kind': 'room', 'count_of_rooms': 2, 'occ_adults': 2, 'occ_children': 1, 'occ_infants': 0, 'facilities': [], 'photos': [], 'synced': true, 'rate_plans': cmPlans}
+          ],
+          'meal_types': [
+            {'value': 'none', 'label': 'Room only'},
+            {'value': 'breakfast', 'label': 'Breakfast'},
+          ],
+          'cancellation_policies': cmPolicies,
+          'tax_sets': [],
+        });
+      case ('POST', '/api/channels/channex/catalog/room-types'):
+        return json({'room': {'id': 6, ...body}, 'pushed': true}, 201);
+      case ('POST', '/api/channels/channex/catalog/cancellation-policies'):
+        final doc = {'id': 3, 'title': body['title']};
+        cmPolicies.add(doc);
+        return json({'cancellation_policy': doc}, 201);
+      case ('POST', '/api/channels/channex/catalog/rate-plans'):
+        cmPlans.add({'id': 8, 'is_primary': false, 'meal_label': 'Room only', 'cancellation_policy': body['cancellation_policy_id'] == null ? null : 'Non-refundable', ...body});
+        return json({'rate_plan': cmPlans.last, 'pushed': true}, 201);
+      case ('GET', '/api/channels/channex/analytics'):
+        return json({
+          'from': _d(-89),
+          'to': _d(1),
+          'totals': {'revenue': 23000, 'net': 20000, 'occupancy': 0.42, 'adr': 5750, 'cancelled': 0, 'bookings': 3, 'cancellation_rate': 0, 'nights': 4, 'commission': 3000},
+          'channels': [
+            {'channel': 'Airbnb', 'bookings': 3, 'cancelled': 0, 'cancellation_rate': 0, 'nights': 4, 'revenue': 23000, 'commission': 3000, 'net': 20000, 'adr': 5750, 'avg_lead_days': 12, 'avg_stay_nights': 1.3, 'revenue_share': 1}
+          ],
+          'months': [],
+        });
+      case ('GET', '/api/channels/channex/dashboard'):
+        return json({
+          'configured': true,
+          'booking_sources': {
+            'total': 3,
+            'channels': [
+              {'channel': 'Airbnb', 'bookings': 2, 'revenue': 16000, 'share': 0.67},
+              {'channel': 'Booking.com', 'bookings': 1, 'revenue': 7000, 'share': 0.33},
+            ],
+          },
+          'live_feed': [
+            {'kind': 'new_booking', 'title': 'New booking', 'channel': 'Airbnb', 'property': 'Pine Cottage', 'detail': 'Meera Shah', 'at': '2026-11-14T10:00:00Z'}
+          ],
+        });
+      case ('GET', '/api/channels/channex/channels'):
+        return json({
+          'configured': true,
+          'channels': [
+            {'id': 'ch1', 'code': 'ABB', 'name': 'Airbnb', 'active': true, 'updated_at': '2026-11-14T10:00:00Z'}
+          ],
+          'offered': [
+            {'code': 'ABB', 'name': 'Airbnb'},
+            {'code': 'BDC', 'name': 'Booking.com'},
+          ],
+        });
+      case ('POST', '/api/channels/channex/channels/ch1/deactivate'):
+        return json({'ok': true});
+      case ('GET', '/api/channels/channex/requests'):
+        return json({
+          'configured': true,
+          'requests': requestAccepted
+              ? []
+              : [
+                  {'id': 21, 'kind': 'reservation_request', 'guest_name': 'Meera Shah', 'check_in': _d(5), 'check_out': _d(7), 'guests': 2, 'amount': 9000, 'currency': 'INR'}
+                ],
+        });
+      case ('POST', '/api/channels/channex/requests/21/resolve'):
+        requestAccepted = true;
+        return json({'ok': true});
+      case ('GET', '/api/channels/channex/bookings'):
+        return json({
+          'bookings': [
+            {
+              'id': 31,
+              'guest_name': 'Karan Mehta',
+              'ota_code': 'HMABC123',
+              'code': 'BLB-CHX001',
+              'channel': 'Airbnb',
+              'check_in': _d(2),
+              'check_out': _d(4),
+              'room': 'Deluxe',
+              'total': 8000,
+              'status': 'confirmed',
+              'changes': 1,
+              'history': [
+                {'action': 'new', 'by': 'Airbnb', 'detail': 'Booked', 'at': '2026-11-14T10:00:00Z'}
+              ],
+            }
+          ],
+        });
       case ('GET', '/api/channels'):
         return json({
           'connections': channels,

@@ -7,6 +7,8 @@
  *   rooms      — room types with unitCount (from routes/properties.js)
  *   blocks     — one doc per room per blocked night {room_id, date, reason, notes}
  *   rates      — one doc per room per priced night  {room_id, date, price}
+ *   stay_rules — one doc per room per night with stay rules
+ *                {room_id, date, min_stay, max_stay, stop_sell, closed_to_arrival, closed_to_departure}
  *   bookings   — reservations (see BOOKING_STATUSES)
  */
 import crypto from "node:crypto";
@@ -86,10 +88,12 @@ export const SOURCES = {
   direct: "Bleiben Direct",
   airbnb: "Airbnb",
   booking_com: "Booking.com",
+  expedia: "Expedia",
   makemytrip: "MakeMyTrip",
   goibibo: "Goibibo",
   agoda: "Agoda",
   vrbo: "Vrbo",
+  ota: "OTA",
   ical: "Other calendar",
   phone: "Phone",
   whatsapp: "WhatsApp",
@@ -153,12 +157,93 @@ export async function findRoom(db, orgId, roomId) {
 const propertyPrice = (p) => Number(p.basePrice ?? p.base_price ?? 0);
 export const roomBasePrice = (room, property) => Number(room.basePrice ?? propertyPrice(property));
 
+/** Stay rules for a night with nothing set: no limits. max_stay 0 = no maximum. */
+export const DEFAULT_STAY_RULES = Object.freeze({ min_stay: 1, max_stay: 0, stop_sell: false, closed_to_arrival: false, closed_to_departure: false });
+
+export function stayRulesOf(doc) {
+  if (!doc) return { ...DEFAULT_STAY_RULES };
+  const minStay = Math.max(1, Number(doc.min_stay) || 1);
+  return {
+    min_stay: minStay,
+    min_stay_through: Math.max(1, Number(doc.min_stay_through ?? minStay) || 1),
+    max_stay: Math.max(0, Number(doc.max_stay) || 0),
+    stop_sell: !!doc.stop_sell,
+    closed_to_arrival: !!doc.closed_to_arrival,
+    closed_to_departure: !!doc.closed_to_departure,
+  };
+}
+
+const WEEK = 7;
+/** A weekday flag list (Monday first), or one flag for every day. */
+export function weekdayFlags(v) {
+  if (Array.isArray(v)) return Array.from({ length: WEEK }, (_, i) => v[i] === true);
+  return Array(WEEK).fill(v === true);
+}
+/** Monday = 0 … Sunday = 6 for a YYYY-MM-DD date. */
+export const mondayIndex = (date) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+/**
+ * The room's main rate plan restrictions (Rooms & rates › advanced settings)
+ * as normalised values: min stay on arrival / through, max stay (0 = none),
+ * and closed to arrival / departure / stop sell per weekday.
+ */
+export function planRestrictions(a = {}) {
+  const arrival = Math.max(1, Number(a.min_stay_arrival ?? a.min_stay) || 1);
+  return {
+    min_stay_arrival: arrival,
+    min_stay_through: Math.max(1, Number(a.min_stay_through ?? arrival) || 1),
+    max_stay: Math.max(0, Number(a.max_stay) || 0),
+    closed_to_arrival: weekdayFlags(a.closed_to_arrival),
+    closed_to_departure: weekdayFlags(a.closed_to_departure),
+    stop_sell: weekdayFlags(a.stop_sell),
+  };
+}
+
+/** Stay rules a night has when nothing is set for it: the room's rate plan defaults for that weekday. */
+export function roomDefaultRules(room, date) {
+  if (!room?.rateAdvanced) return { ...DEFAULT_STAY_RULES, min_stay_through: 1 };
+  const r = planRestrictions(room.rateAdvanced);
+  const d = mondayIndex(date);
+  return {
+    min_stay: r.min_stay_arrival,
+    min_stay_through: r.min_stay_through,
+    max_stay: r.max_stay,
+    stop_sell: r.stop_sell[d],
+    closed_to_arrival: r.closed_to_arrival[d],
+    closed_to_departure: r.closed_to_departure[d],
+  };
+}
+
+/**
+ * Guest-facing stay rules (booking page, marketplace, channels). Host-made
+ * bookings skip this so a host can always override their own rules.
+ */
+export async function assertStayRules(db, room, checkIn, checkOut) {
+  const stay = nights(checkIn, checkOut);
+  const wanted = new Set([...stay, checkOut]);
+  const rules = new Map(
+    (await db.findDocs("stay_rules", { room_id: room.id })).filter((d) => wanted.has(d.date)).map((d) => [d.date, stayRulesOf(d)]),
+  );
+  const at = (d) => rules.get(d) ?? roomDefaultRules(room, d);
+  const first = at(checkIn);
+  const closed = stay.filter((d) => at(d).stop_sell);
+  if (closed.length) throw new InputError(`${room.name} isn't open for booking on ${closed.join(", ")}`, 409, { rule: "stop_sell", dates: closed });
+  if (first.closed_to_arrival) throw new InputError(`Check-in isn't possible on ${checkIn}`, 409, { rule: "closed_to_arrival" });
+  if (at(checkOut).closed_to_departure) throw new InputError(`Check-out isn't possible on ${checkOut}`, 409, { rule: "closed_to_departure" });
+  if (stay.length < first.min_stay) throw new InputError(`Stays from ${checkIn} need at least ${first.min_stay} nights`, 409, { rule: "min_stay", min_stay: first.min_stay });
+  if (first.max_stay > 0 && stay.length > first.max_stay) {
+    throw new InputError(`Stays from ${checkIn} can be at most ${first.max_stay} nights`, 409, { rule: "max_stay", max_stay: first.max_stay });
+  }
+}
+
 /** Per-night snapshot for one room over [from, to). */
 export async function roomNights(db, room, property, from, to) {
   const dates = nights(from, to);
   const set = new Set(dates);
   const blocks = (await db.findDocs("blocks", { room_id: room.id })).filter((b) => set.has(b.date));
   const rates = (await db.findDocs("rates", { room_id: room.id })).filter((r) => set.has(r.date));
+  const ruleDocs = (await db.findDocs("stay_rules", { room_id: room.id })).filter((r) => set.has(r.date));
+  const ruleBy = new Map(ruleDocs.map((r) => [r.date, r]));
   const bookings = (await db.findDocs("bookings", { room_id: room.id })).filter(
     (b) => occupies(b) && b.check_in < to && b.check_out > from,
   );
@@ -179,6 +264,8 @@ export async function roomNights(db, room, property, from, to) {
       block_reason: block?.reason ?? null,
       block_notes: block?.notes ?? null,
       available: block ? 0 : Math.max(0, units - booked),
+      ...(ruleBy.has(date) ? stayRulesOf(ruleBy.get(date)) : roomDefaultRules(room, date)),
+      custom_rules: ruleBy.has(date),
     };
   });
 }

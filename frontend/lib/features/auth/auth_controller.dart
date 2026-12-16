@@ -110,6 +110,20 @@ class AuthController extends ChangeNotifier {
     return ok ?? false;
   }
 
+  /// Platform admin: email + password, no OTP. Returns an error message or null.
+  Future<String?> adminPasswordLogin({required String email, required String password}) async {
+    try {
+      final data = await api.post('/api/auth/admin/login', {'email': email, 'password': password}, auth: false);
+      await _applySession((data as Map).cast<String, dynamic>());
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not reach the server. Try again.';
+    }
+  }
+
   Future<void> _applySession(Map<String, dynamic> data) async {
     final user = (data['user'] as Map).cast<String, dynamic>();
     await session.save(
@@ -152,6 +166,12 @@ class AuthController extends ChangeNotifier {
     try {
       final data =
           (await api.get('/api/auth/me') as Map).cast<String, dynamic>();
+      // The superadmin only signs in on the admin panel (its own session);
+      // clear an admin session left in the host app from before the split.
+      if (data['is_platform_admin'] == true && session.prefix == 'bleiben_') {
+        await logout();
+        return;
+      }
       await applyUser(data, notify: false);
       _setMemberships(data['memberships']);
       await _acceptPendingInvite();

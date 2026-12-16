@@ -6,6 +6,10 @@ import { dispatchScheduled } from "./routes/messages.js";
 import { billingReminders } from "./routes/billing.js";
 import { syncDueConnections } from "./routes/channels.js";
 import { createMailer, createSmsSender } from "./messaging.js";
+import { createChannexClient } from "./channex/client.js";
+import { reconcileDueProperties } from "./channex/manage.js";
+import { createAriOutbox, pollBookingFeed } from "./channex/service.js";
+import { sendChannelDigests } from "./channex/alerts.js";
 
 let db;
 if (config.mongodbUri) {
@@ -22,14 +26,57 @@ if (config.mongodbUri) {
 } else {
   db = createDb();
 }
-const app = createApp(db);
+const channex = createChannexClient();
+const alertServices = { mailer: createMailer(), sms: createSmsSender() };
+const channexOutbox = createAriOutbox(db, channex, { services: alertServices });
+const app = createApp(db, { channex, channexOutbox });
 
 // Release 15-minute booking holds that were never paid (MVP plan §2).
 setInterval(() => {
-  expireHolds(db).catch((err) => console.error("[holds]", err.message));
+  expireHolds(db, channexOutbox).catch((err) => console.error("[holds]", err.message));
   // Scheduled guest messages (held if the booking changed).
   dispatchScheduled(db).catch((err) => console.error("[scheduled]", err.message));
 }, 60_000).unref();
+
+// Retry any pending Channex ARI outbox deltas (never triggers full syncs on a timer).
+setInterval(() => {
+  channexOutbox.flushAll().catch((err) => console.error("[channex-outbox]", err.message));
+}, 60_000).unref();
+
+// Backup for lost webhooks: import any unacknowledged Channex booking every minute.
+const channexFeedServices = { mailer: createMailer(), sms: createSmsSender() };
+let pollingFeed = false;
+setInterval(async () => {
+  if (pollingFeed) return;
+  pollingFeed = true;
+  try {
+    await pollBookingFeed(db, channex, channexFeedServices, { outbox: channexOutbox });
+  } catch (err) {
+    console.error("[channex-feed]", err.message);
+  } finally {
+    pollingFeed = false;
+  }
+}, 60_000).unref();
+
+// Nightly check that channels hold Bleiben's prices, availability and stay
+// rules (each connected property about once a day; mismatches raise an alert).
+let reconciling = false;
+setInterval(async () => {
+  if (reconciling) return;
+  reconciling = true;
+  try {
+    await reconcileDueProperties(db, channex, { services: alertServices });
+  } catch (err) {
+    console.error("[channex-reconcile]", err.message);
+  } finally {
+    reconciling = false;
+  }
+}, 60 * 60_000).unref();
+
+// Daily channel summary, at each organisation's chosen hour (checked every 15 min).
+setInterval(() => {
+  sendChannelDigests(db, alertServices).catch((err) => console.error("[channel-digest]", err.message));
+}, 15 * 60_000).unref();
 
 // iCal calendar sync (each connection every 30 min, backoff on errors) and
 // subscription reminders (trial/plan ending, read-only grace).

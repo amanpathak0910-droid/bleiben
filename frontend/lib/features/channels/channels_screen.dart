@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/page_layout.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/network/api_client.dart';
@@ -8,17 +9,18 @@ import '../auth/auth_models.dart';
 import '../bookings/booking_dialogs.dart';
 import '../bookings/bookings_api.dart';
 
-/// Channel Manager — R1 iCal sync (MVP plan §2.7): connected calendars,
+/// iCal sync (Channel Manager → iCal links tab): connected calendars,
 /// connect/map/disconnect, export links, sync history/errors and conflicts.
-class ChannelsScreen extends StatefulWidget {
-  const ChannelsScreen({super.key, required this.api, required this.bookings, required this.membership});
+class IcalChannels extends StatefulWidget {
+  const IcalChannels({super.key, required this.api, required this.bookings, required this.membership, this.embedded = false});
 
   final ApiClient api;
   final BookingsApi bookings;
   final Membership membership;
+  final bool embedded;
 
   @override
-  State<ChannelsScreen> createState() => _ChannelsScreenState();
+  State<IcalChannels> createState() => _IcalChannelsState();
 }
 
 String _when(String? iso) {
@@ -32,7 +34,7 @@ String _when(String? iso) {
   return '${prettyDate(ymd(t))}, ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 }
 
-class _ChannelsScreenState extends State<ChannelsScreen> {
+class _IcalChannelsState extends State<IcalChannels> {
   Map<String, dynamic>? _data;
   List<Map>? _conflicts;
   String? _error;
@@ -176,6 +178,9 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     if (ok == true) await _run(() => widget.api.post('/api/channels/conflicts/${c['id']}/resolve', {'note': note.text}));
   }
 
+  Widget _header(Widget child) =>
+      widget.embedded ? Padding(padding: const EdgeInsets.only(bottom: 8), child: child) : PageHeader(child: child);
+
   @override
   Widget build(BuildContext context) {
     final d = _data;
@@ -187,13 +192,13 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     return DefaultTabController(
       length: 3,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(wide ? 32 : 12, 18, wide ? 32 : 12, 0),
+        padding: widget.embedded ? EdgeInsets.zero : EdgeInsets.fromLTRB(wide ? 32 : 12, 18, wide ? 32 : 12, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
+          _header(Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Channel Manager', style: AppFonts.sans(fontSize: 24, fontWeight: FontWeight.w600)),
-                Text('Sync Airbnb, Booking.com and other calendars with iCal links. iCal isn\'t instant — calendars refresh every ${d['sync_every_minutes']} minutes.',
+                if (!widget.embedded) Text('Channel Manager', style: AppFonts.sans(fontSize: 30, fontWeight: FontWeight.w600)),
+                Text('For sites not connected directly: sync calendars with iCal links. iCal isn\'t instant — calendars refresh every ${d['sync_every_minutes']} minutes.',
                     style: AppFonts.sans(color: AppTheme.muted)),
               ]),
             ),
@@ -202,7 +207,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                 width: 200,
                 child: ElevatedButton.icon(key: const Key('connect-calendar'), onPressed: _busy ? null : () => _connect(), icon: const Icon(Icons.add_link), label: const Text('Connect calendar')),
               ),
-          ]),
+          ])),
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           const SizedBox(height: 8),
           TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [

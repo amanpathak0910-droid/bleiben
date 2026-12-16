@@ -5,6 +5,8 @@ import { config } from "../config.js";
 import { can } from "../roles.js";
 import { savePhoto } from "../uploads.js";
 import { assertWithinLimits } from "../billing/subscription.js";
+import { syncPropertyToChannex } from "../channex/service.js";
+import { addDays, todayStr } from "../bookings/core.js";
 
 const nowIso = () => new Date().toISOString();
 
@@ -271,6 +273,8 @@ function normalizeRoom(body = {}, { partial = false } = {}) {
   if (maxAdults !== undefined || !partial) out.maxAdults = number(maxAdults ?? 2, "Adults", { min: 1, max: 50, integer: true });
   const maxChildren = body.max_children ?? body.maxChildren;
   if (maxChildren !== undefined || !partial) out.maxChildren = number(maxChildren ?? 0, "Children", { min: 0, max: 50, integer: true });
+  const maxInfants = body.max_infants ?? body.maxInfants;
+  if (maxInfants !== undefined || !partial) out.maxInfants = number(maxInfants ?? 0, "Infants", { min: 0, max: 50, integer: true });
   const units = body.unit_count ?? body.unitCount;
   if (units !== undefined || !partial) out.unitCount = number(units ?? 1, "Number of units", { min: 1, max: 500, integer: true });
   const price = body.base_price ?? body.basePrice;
@@ -299,6 +303,7 @@ function publicRoom(r, property) {
     room_type: r.roomType,
     max_adults: r.maxAdults,
     max_children: r.maxChildren,
+    max_infants: r.maxInfants ?? 0,
     max_guests: r.maxAdults + r.maxChildren,
     unit_count: r.unitCount,
     base_price: basePrice,
@@ -315,15 +320,39 @@ function publicRoom(r, property) {
   };
 }
 
-export function propertiesRouter(db) {
+export function propertiesRouter(db, services = {}) {
   const router = Router();
+
+  /** Keeps already-linked Channex properties/rooms in sync on local edits without blocking saves. */
+  async function syncLinked(property, { enqueueRooms = false, ariKind = "both" } = {}) {
+    if (!property?.channex_property_id || !services.channex?.configured || property.org_id == null) return;
+    try {
+      await syncPropertyToChannex(db, services.channex, property.org_id, property.id);
+      if (enqueueRooms && services.channexOutbox) {
+        const from = todayStr();
+        const to = addDays(from, 365);
+        for (const r of await activeRooms(property.id)) {
+          await services.channexOutbox.enqueueAri({
+            orgId: property.org_id,
+            propertyId: property.id,
+            roomId: r.id,
+            from,
+            to,
+            kind: ariKind,
+          });
+        }
+      }
+    } catch (err) {
+      console.error(`[channex-sync] property ${property.id}:`, err.message);
+    }
+  }
 
   const handle = (fn) => async (req, res, next) => {
     try {
       return await fn(req, res);
     } catch (err) {
       if (err instanceof InputError) return res.status(400).json({ detail: err.message });
-      if (err?.status === 402) return res.status(402).json({ code: "plan_limit", detail: err.message });
+      if (err?.status === 402) return res.status(402).json({ code: err.code ?? "plan_limit", detail: err.message });
       return next(err);
     }
   };
@@ -499,6 +528,7 @@ export function propertiesRouter(db) {
     updates.updated_at = nowIso();
     const updated = await db.updateDoc("properties", { id: property.id }, updates);
     await log(property, req, "updated", { current_step: updated.current_step, fields: Object.keys(updates).filter((k) => k !== "updated_at") });
+    await syncLinked(updated, { enqueueRooms: updates.basePrice !== undefined, ariKind: "restrictions" });
     return res.json(publicProperty(updated));
   });
   router.put("/:id", update);
@@ -570,6 +600,7 @@ export function propertiesRouter(db) {
         { status: "activated", slug, current_step: "publish_property", published_at: property.published_at ?? now, updated_at: now },
       );
       await log(property, req, "published", { slug });
+      await syncLinked(activated, { enqueueRooms: true, ariKind: "both" });
       return res.json({ ok: true, property: publicProperty(activated, { rooms: rooms.map((r) => publicRoom(r, activated)) }) });
     }),
   );
@@ -617,6 +648,7 @@ export function propertiesRouter(db) {
       const now = nowIso();
       const copy = structuredClone(property);
       for (const k of ["id", "slug", "published_at", "deleted_at"]) delete copy[k];
+      for (const k of Object.keys(copy)) if (k.startsWith("channex_") || k === "channel_taxes") delete copy[k];
       const cloned = await db.insertDoc("properties", {
         ...copy,
         propertySerialId: generateSerialId(),
@@ -629,6 +661,7 @@ export function propertiesRouter(db) {
       });
       for (const r of await activeRooms(property.id)) {
         const { id: _id, ...room } = r;
+        for (const k of Object.keys(room)) if (k.startsWith("channex_")) delete room[k];
         await db.insertDoc("rooms", { ...room, property_id: cloned.id, created_at: now, updated_at: now });
       }
       await log(cloned, req, "cloned", { from: property.propertySerialId });
@@ -674,7 +707,10 @@ export function propertiesRouter(db) {
       if ((await activeRooms(property.id)).some((r) => r.name.toLowerCase() === input.name.toLowerCase())) {
         return res.status(409).json({ detail: `A room called "${input.name}" already exists` });
       }
-      if (req.scope.org_id != null) await assertWithinLimits(db, req.scope.org_id, { addUnits: input.unitCount ?? 1 });
+      if (req.scope.org_id != null) {
+        const add = input.unitCount ?? 1;
+        await assertWithinLimits(db, req.scope.org_id, { addUnits: add, addChannelUnits: property.channex_property_id ? add : 0 });
+      }
       const now = nowIso();
       const room = await db.insertDoc("rooms", {
         ...input,
@@ -685,6 +721,7 @@ export function propertiesRouter(db) {
         updated_at: now,
       });
       await log(property, req, "room_added", { fields: [room.name] });
+      await syncLinked(property, { enqueueRooms: true, ariKind: "both" });
       return res.status(201).json(publicRoom(room, property));
     }),
   );
@@ -709,10 +746,16 @@ export function propertiesRouter(db) {
       if (req.scope.org_id != null) {
         const before = room.status === "archived" ? 0 : room.unitCount ?? 1;
         const after = (input.status ?? room.status) === "archived" ? 0 : input.unitCount ?? room.unitCount ?? 1;
-        if (after > before) await assertWithinLimits(db, req.scope.org_id, { addUnits: after - before });
+        if (after > before) await assertWithinLimits(db, req.scope.org_id, { addUnits: after - before, addChannelUnits: property.channex_property_id ? after - before : 0 });
       }
       const updated = await db.updateDoc("rooms", { id: room.id }, { ...input, updated_at: nowIso() });
       await log(property, req, "room_updated", { fields: [updated.name] });
+      if (property.channex_property_id && (input.unitCount !== undefined || input.basePrice !== undefined || input.name !== undefined || input.maxAdults !== undefined || input.maxChildren !== undefined)) {
+        await syncLinked(property, {
+          enqueueRooms: input.unitCount !== undefined || input.basePrice !== undefined,
+          ariKind: input.unitCount !== undefined && input.basePrice !== undefined ? "both" : input.unitCount !== undefined ? "availability" : "restrictions",
+        });
+      }
       return res.json(publicRoom(updated, property));
     }),
   );

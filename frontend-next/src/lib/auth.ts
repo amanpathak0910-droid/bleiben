@@ -94,6 +94,8 @@ export class AuthController {
   constructor(
     public api: ApiClient,
     public session: SessionStore,
+    /** "admin" only for the /admin panel; a superadmin is never signed in on the host site. */
+    public area: "host" | "admin" = "host",
   ) {}
 
   subscribe = (fn: () => void) => {
@@ -181,6 +183,16 @@ export class AuthController {
     return ok ?? false;
   }
 
+  /** Platform admin sign-in with email + password (no OTP). */
+  async adminPasswordLogin(v: { email: string; password: string }) {
+    const ok = await this.run(async () => {
+      const data = await this.api.post("/api/auth/admin/login", { email: v.email, password: v.password }, { auth: false });
+      await this.applySession(data);
+      return true;
+    });
+    return ok ?? false;
+  }
+
   private async applySession(data: Json) {
     const user = data.user;
     this.session.save({ token: data.access_token, name: user.name, email: user.email, phone: user.phone });
@@ -212,6 +224,12 @@ export class AuthController {
   async loadProfile() {
     try {
       const data = await this.api.get("/api/auth/me");
+      if (this.area === "host" && data.is_platform_admin) {
+        // An admin session left over from before admin and host sign-ins were split.
+        this.session.clear();
+        this.notify();
+        return;
+      }
       this.applyUser(data, false);
       this.setMemberships(data.memberships);
       await this.acceptPendingInvite();

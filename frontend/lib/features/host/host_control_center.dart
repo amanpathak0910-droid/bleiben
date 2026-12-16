@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bleiben/core/theme/app_fonts.dart';
 
 import '../../core/network/api_client.dart';
@@ -14,7 +15,7 @@ import '../calendar/calendar_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../expenses/expenses_screen.dart';
 import '../billing/billing_screen.dart';
-import '../channels/channels_screen.dart';
+import '../channels/channel_manager.dart';
 import '../inbox/inbox_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../settings/settings_screen.dart';
@@ -108,6 +109,21 @@ class _HostControlCenterScreenState extends State<HostControlCenterScreen> {
 
   Map<String, dynamic>? _plan;
 
+  /// Wide screens only: sidebar shrunk to an icon rail. Remembered across visits.
+  bool _collapsed = false;
+  static const _collapsedPref = 'bleiben.sidebar_collapsed';
+
+  Future<void> _loadCollapsed() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getBool(_collapsedPref) ?? false;
+    if (mounted && v != _collapsed) setState(() => _collapsed = v);
+  }
+
+  void _toggleCollapsed() {
+    setState(() => _collapsed = !_collapsed);
+    SharedPreferences.getInstance().then((p) => p.setBool(_collapsedPref, _collapsed));
+  }
+
   /// Inbox badge = unread notifications + unread guest conversations.
   Future<void> _refreshUnread() async {
     final m = auth.activeMembership;
@@ -139,7 +155,16 @@ class _HostControlCenterScreenState extends State<HostControlCenterScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _loadCollapsed();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // The platform admin isn't a host: send them to the admin panel.
+      try {
+        final me = await widget.api.get('/api/auth/me');
+        if (me is Map && me['is_platform_admin'] == true) {
+          if (mounted) Navigator.of(context).pushReplacementNamed('/admin');
+          return;
+        }
+      } catch (_) {}
       if (auth.memberships.isEmpty) auth.ensureOrganization();
       _refreshUnread();
       _refreshPlan();
@@ -271,170 +296,324 @@ class _HostControlCenterScreenState extends State<HostControlCenterScreen> {
         final section = hostSections.firstWhere((s) => s.key == _section);
         _syncUrl();
         final name = auth.displayName.trim();
+        final wide = MediaQuery.sizeOf(context).width >= 1000;
+        void select(String key) => setState(() => _section = key);
+        final sidebar = _HostSidebar(
+          selected: _section,
+          unread: _unread,
+          plan: _plan,
+          collapsed: wide && _collapsed,
+          onLogo: () => Navigator.of(context).maybePop(),
+          onSelect: (key) {
+            if (!wide) Navigator.of(context).maybePop();
+            select(key);
+          },
+        );
         return Scaffold(
-          backgroundColor: AppTheme.paper,
-          body: Column(
-            children: [
-              _HostTopBar(
-                selected: _section,
-                unread: _unread,
-                plan: _plan,
-                initial: name.isEmpty ? null : name[0].toUpperCase(),
-                onSelect: (key) => setState(() => _section = key),
-                onLogo: () => Navigator.of(context).maybePop(),
-                onMenu: _openMenu,
+          backgroundColor: AppTheme.canvas,
+          drawer: wide ? null : Drawer(width: 256, backgroundColor: HomeColors.night, child: sidebar),
+          body: Row(children: [
+            if (wide) sidebar,
+            Expanded(
+              child: Column(
+                children: [
+                  Builder(
+                    builder: (context) => _HostHeader(
+                      section: section,
+                      selected: _section,
+                      unread: _unread,
+                      initial: name.isEmpty ? null : name[0].toUpperCase(),
+                      wide: wide,
+                      collapsed: _collapsed,
+                      onToggleSidebar: _toggleCollapsed,
+                      onSelect: select,
+                      onMenu: _openMenu,
+                    ),
+                  ),
+                  if (_plan != null && ['grace', 'expired'].contains(_plan!['status']))
+                    _PlanBanner(plan: _plan!, onOpen: () => select('billing')),
+                  Expanded(
+                    child: auth.activeMembership == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : !_allowed(section)
+                            ? const _NoAccess()
+                            : section.built
+                                ? _evenWidth(section.key, _buildSection(section.key))
+                                : _ComingNext(section: section),
+                  ),
+                ],
               ),
-              if (_plan != null && ['grace', 'expired'].contains(_plan!['status']))
-                _PlanBanner(plan: _plan!, onOpen: () => setState(() => _section = 'billing')),
-              Expanded(
-                child: auth.activeMembership == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : !_allowed(section)
-                        ? const _NoAccess()
-                        : section.built
-                            ? _evenWidth(section.key, _buildSection(section.key))
-                            : _ComingNext(section: section),
-              ),
-            ],
-          ),
+            ),
+          ]),
         );
       },
     );
   }
 }
 
-class _HostTopBar extends StatelessWidget {
-  const _HostTopBar({
-    required this.selected,
-    this.unread = 0,
-    this.plan,
-    required this.initial,
-    required this.onSelect,
-    required this.onLogo,
-    required this.onMenu,
-  });
+class _HostSidebar extends StatelessWidget {
+  const _HostSidebar({required this.selected, required this.unread, this.plan, required this.onSelect, required this.onLogo, this.collapsed = false});
+
+  final bool collapsed;
 
   final String selected;
   final int unread;
   final Map<String, dynamic>? plan;
-  final String? initial;
   final ValueChanged<String> onSelect;
   final VoidCallback onLogo;
-  final VoidCallback onMenu;
+
+  Widget _eyebrow(String t) => collapsed
+      ? const Padding(padding: EdgeInsets.fromLTRB(10, 14, 10, 8), child: Divider(height: 1, thickness: 1, color: Color(0x1AFFFFFF)))
+      : Padding(
+        padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
+        child: Text(t.toUpperCase(),
+            style: AppFonts.sans(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1, color: const Color(0x73E4EBE2))),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
-    return SafeArea(
-      bottom: false,
-      child: Container(
-        height: 68,
-        padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: HomeColors.line))),
-        child: Row(
-          children: [
-            InkWell(
-              onTap: onLogo,
+    Widget item(HostSection s) => _SideItem(
+          key: s.key == 'settings' ? const Key('open-settings') : null,
+          section: s,
+          selected: s.key == selected,
+          badge: s.key == 'inbox' ? unread : 0,
+          collapsed: collapsed,
+          onTap: () => onSelect(s.key),
+        );
+    final warn = plan != null && ['grace', 'expired'].contains(plan!['status']);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      width: collapsed ? 76 : 256,
+      color: HomeColors.night,
+      clipBehavior: Clip.hardEdge,
+      child: SafeArea(
+        right: false,
+        // Fills the height so the plan card sits at the bottom (scrolls on short screens).
+        child: CustomScrollView(slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(collapsed ? 12 : 14, 18, collapsed ? 12 : 14, 14),
+            sliver: SliverFillRemaining(
+              hasScrollBody: false,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Align(
+            alignment: collapsed ? Alignment.center : Alignment.centerLeft,
+            child: Material(
+              color: AppTheme.paper,
               borderRadius: BorderRadius.circular(12),
-              child: const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: BleibenWordmark()),
+              child: InkWell(
+                onTap: onLogo,
+                borderRadius: BorderRadius.circular(12),
+                child: collapsed
+                    ? Tooltip(
+                        message: 'Bleiben home',
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(color: AppTheme.forest, borderRadius: BorderRadius.circular(9)),
+                            child: const Icon(Icons.home_outlined, size: 21, color: Color(0xFFFFFEF7)),
+                          ),
+                        ),
+                      )
+                    : const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: BleibenWordmark()),
+              ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final s in hostSections.where((s) => s.inNav))
-                      _NavItem(
-                        section: s,
-                        selected: s.key == selected,
-                        badge: s.key == 'inbox' ? unread : 0,
-                        showLabel: wide,
-                        onTap: () => onSelect(s.key),
-                      ),
-                  ],
+          ),
+          _eyebrow('Workspace'),
+          for (final s in hostSections.where((s) => s.inNav)) item(s),
+          _eyebrow('Manage'),
+          for (final s in hostSections.where((s) => !s.inNav)) item(s),
+          const SizedBox(height: 24),
+          const Spacer(),
+          if (plan != null)
+            Material(
+              key: const Key('plan-chip'),
+              color: const Color(0x0FFFFFFF),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0x14FFFFFF))),
+              child: InkWell(
+                onTap: () => onSelect('billing'),
+                borderRadius: BorderRadius.circular(12),
+                child: collapsed
+                    ? Tooltip(
+                        message: '${_planLabel(plan!)} · Subscription & Billing',
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Icon(Icons.workspace_premium_outlined, size: 20, color: warn ? const Color(0xFFF0A898) : AppTheme.terra),
+                        ),
+                      )
+                    : Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(Icons.workspace_premium_outlined, size: 18, color: warn ? const Color(0xFFF0A898) : AppTheme.terra),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: Text(_planLabel(plan!),
+                              style: AppFonts.sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: const Color(0xFFE4EBE2)))),
+                    ]),
+                    const SizedBox(height: 4),
+                    Text('Subscription & Billing', style: AppFonts.sans(fontSize: 12, color: const Color(0x99E4EBE2))),
+                  ]),
                 ),
               ),
             ),
-            // Full chip only on very wide screens so the nav never scrolls; an icon otherwise.
-            if (plan != null && MediaQuery.sizeOf(context).width >= 1500)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ActionChip(
-                  key: const Key('plan-chip'),
-                  avatar: const Icon(Icons.workspace_premium_outlined, size: 16),
-                  label: Text(_planLabel(plan!)),
-                  onPressed: () => onSelect('billing'),
-                ),
-              )
-            else if (plan != null)
-              IconButton(
-                key: const Key('plan-chip'),
-                tooltip: _planLabel(plan!),
-                color: ['grace', 'expired'].contains(plan!['status']) ? AppTheme.danger : selected == 'billing' ? AppTheme.forest : null,
-                onPressed: () => onSelect('billing'),
-                icon: const Icon(Icons.workspace_premium_outlined),
-              ),
-            IconButton(
-              tooltip: 'Help',
-              color: selected == 'support' ? AppTheme.forest : null,
-              onPressed: () => onSelect('support'),
-              icon: const Icon(Icons.help_outline_rounded),
+        ]),
             ),
-            IconButton(
-              key: const Key('open-settings'),
-              tooltip: 'Settings',
-              color: selected == 'settings' ? AppTheme.forest : null,
-              onPressed: () => onSelect('settings'),
-              icon: const Icon(Icons.settings_outlined),
-            ),
-            const SizedBox(width: 6),
-            AccountMenuButton(onPressed: onMenu, initial: initial),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({required this.section, required this.selected, required this.showLabel, required this.onTap, this.badge = 0});
+class _SideItem extends StatelessWidget {
+  const _SideItem({super.key, required this.section, required this.selected, required this.onTap, this.badge = 0, this.collapsed = false});
 
-  final int badge;
+  final bool collapsed;
 
   final HostSection section;
   final bool selected;
-  final bool showLabel;
+  final int badge;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppTheme.forest : HomeColors.muted;
-    return Tooltip(
-      message: section.label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: selected ? AppTheme.forest : Colors.transparent, width: 2)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Badge(
-              isLabelVisible: badge > 0,
-              label: Text('$badge'),
-              backgroundColor: AppTheme.clay,
-              child: Icon(section.icon, size: 20, color: color),
+    final color = selected ? Colors.white : const Color(0xC7E4EBE2);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Stack(clipBehavior: Clip.none, children: [
+        Material(
+          color: selected ? const Color(0x24E6EBDF) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            hoverColor: const Color(0x12FFFFFF),
+            child: collapsed
+                ? Tooltip(
+                    message: section.label,
+                    waitDuration: const Duration(milliseconds: 300),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Center(
+                        child: Badge(
+                          isLabelVisible: badge > 0,
+                          label: Text('$badge'),
+                          backgroundColor: AppTheme.clay,
+                          child: Icon(section.icon, size: 20, color: color),
+                        ),
+                      ),
+                    ),
+                  )
+                : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(children: [
+                Icon(section.icon, size: 20, color: color),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(section.label,
+                      style: AppFonts.sans(fontSize: 14.5, color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
+                ),
+                if (badge > 0) Badge(label: Text('$badge'), backgroundColor: AppTheme.clay),
+              ]),
             ),
-            if (showLabel) ...[
-              const SizedBox(width: 8),
-              Text(section.label,
-                  style: AppFonts.sans(
-                      fontSize: 15, color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w400)),
-            ],
-          ]),
+          ),
         ),
+        if (selected)
+          Positioned(
+            left: collapsed ? -12 : -14,
+            top: 8,
+            bottom: 8,
+            child: Container(
+              width: 3,
+              decoration: const BoxDecoration(
+                color: AppTheme.terra,
+                borderRadius: BorderRadius.horizontal(right: Radius.circular(3)),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class _HostHeader extends StatelessWidget {
+  const _HostHeader({required this.section, required this.selected, required this.unread, required this.initial, required this.wide, required this.onSelect, required this.onMenu, this.collapsed = false, this.onToggleSidebar});
+
+  final bool collapsed;
+  final VoidCallback? onToggleSidebar;
+
+  final HostSection section;
+  final String selected;
+  final int unread;
+  final String? initial;
+  final bool wide;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      left: !wide,
+      child: Container(
+        height: 64,
+        padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 12),
+        decoration: const BoxDecoration(
+          color: Color(0xD9FFFFFF),
+          border: Border(bottom: BorderSide(color: HomeColors.line)),
+        ),
+        child: Row(children: [
+          if (!wide)
+            IconButton(
+              tooltip: 'Open navigation',
+              onPressed: () => Scaffold.of(context).openDrawer(),
+              icon: const Icon(Icons.menu_rounded),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: IconButton(
+                key: const Key('toggle-sidebar'),
+                tooltip: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+                onPressed: onToggleSidebar,
+                icon: Icon(collapsed ? Icons.menu_rounded : Icons.menu_open_rounded),
+              ),
+            ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Row(children: [
+                Text(section.inNav ? 'Workspace' : 'Manage', style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted)),
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.chevron_right_rounded, size: 16, color: AppTheme.hint)),
+                Flexible(
+                  child: Text(section.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.ink)),
+                ),
+              ]),
+            ]),
+          ),
+          IconButton(
+            tooltip: 'Inbox',
+            color: selected == 'inbox' ? AppTheme.forest : null,
+            onPressed: () => onSelect('inbox'),
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              backgroundColor: AppTheme.clay,
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Help',
+            color: selected == 'support' ? AppTheme.forest : null,
+            onPressed: () => onSelect('support'),
+            icon: const Icon(Icons.help_outline_rounded),
+          ),
+          const SizedBox(width: 4),
+          AccountMenuButton(onPressed: onMenu, initial: initial),
+        ]),
       ),
     );
   }
